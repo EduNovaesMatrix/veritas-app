@@ -1,16 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import {
-  BookOpen, Sparkles, Sun, Moon, Settings, HeartHandshake,
-  Share2, Copy, FileText, Lock, ShieldCheck,
-  Plus, Trash2, ChevronDown, ChevronUp, ExternalLink,
-  Heart, Users, Wallet, MessageCircle, Cloud
+  BookOpen,
+  Heart,
+  Settings,
+  Sun,
+  Moon,
+  Sparkles,
+  Cloud,
+  CloudOff,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Lock,
+  LogOut,
+  Users,
+  Image as ImageIcon,
+  Share2
 } from 'lucide-react';
 import { db } from './firebase';
 import {
-  doc, setDoc, onSnapshot, collection, addDoc, deleteDoc, updateDoc, query, orderBy
+  doc,
+  onSnapshot,
+  setDoc,
+  collection,
+  addDoc,
+  deleteDoc,
+  query,
+  orderBy
 } from 'firebase/firestore';
-
-const APP_VERSION = 'v1.2.0';
 
 const DEFAULT_PROMPT = `Você é um assistente de estudos bíblicos e devocionais comprometido estritamente com a fé cristã evangélica histórica (66 livros do cânon protestante).
 
@@ -18,1069 +35,1000 @@ REGRAS INEGOCIÁVEIS:
 1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão solicitada pelo usuário (NTLH ou NVI). Não invente versículos.
 2. NÃO REPETIÇÃO ANUAL (365 DIAS): Nunca repita passagens bíblicas ou abordagens já geradas nos últimos 365 dias.
 3. ESTRUTURA FIXA EM 5 BLOCOS:
-   - TEMA: Título inspirador e direto.
-   - TEXTO_BIBLICO: Passagem integral na versão escolhida (NTLH ou NVI) com referência.
-   - CONTEXTO: Um único parágrafo fluido explicando o cenário histórico, o personagem e os destinatários (sem listas).
-   - DEVOCIONAL: Entre direto na reflexão bíblica (leitura de ~10 minutos), sem rótulos como "Visão devocional".
-   - ORACAO: Curta, pessoal e objetiva (3 a 4 linhas).
-4. RECURSOS OPCIONAIS: Traga curiosidades históricas ou citações de escritores cristãos evangélicos de fé confessa apenas quando enriquecerem o estudo. Evite debates doutrinários, a menos que o usuário peça explicitamente um tema polêmico.
-5. FAIXA ETÁRIA: Adapte rigorosamente a linguagem para Criança (até 10 anos), Adolescente (11-17 anos) ou Adulto (18+ anos).`;
+   - TÍTULO: Um título curto, profundo e edificante.
+   - VERSÍCULO CHAVE: O texto bíblico exato na versão escolhida com a referência (Livro Capítulo:Versículo).
+   - CONTEXTO: Explicação histórica, cultural e teológica da passagem (1 parágrafo claro).
+   - APLICAÇÃO PRÁTICA: Como viver essa verdade hoje na família, no trabalho e na caminhada com Deus (2 parágrafos práticos).
+   - ORAÇÃO DO DIA: Uma oração pessoal e reverente alinhada ao texto (1 parágrafo).
 
-const TEMAS_RAPIDOS = [
-  'Fé', 'Família', 'Medo', 'Tristeza',
-  'Finanças', 'Saúde', 'Promessas', 'Casamento',
-  'Filhos', 'Ansiedade', 'Perdão', 'Sabedoria'
-];
+Responda APENAS em formato JSON válido, sem blocos de código markdown, com exatamente estas chaves:
+{
+  "title": "...",
+  "verse": "...",
+  "reference": "...",
+  "context": "...",
+  "application": "...",
+  "prayer": "..."
+}`;
 
-const PROJETO_NA_INTEGRA = `Projeto Toc Toc da Alegria
-
-Responsáveis:
-Eduardo R. de Novaes – Membro da Igreja Ceifa de Severínia
-Nome artístico “Palhaço Dudu”
-
-Tipo de projeto
-Esse projeto visa a visitação em hospitais, casas de saúde, creches, escolas, orfanatos, lares de idosos, casas de famílias, casas de recuperação, entre outros, com o objetivo único da propagação do evangelho de Deus, distribuindo alegria e esperança a todos que se fazem necessário.
-
-Texto base
-”Tu me alegras, Senhor, com os teus feitos; as obras das tuas mãos levam-me a cantar de alegria” Sl 92:4
-
-Justificativa
-"O Rei responderá: ‘Digo-lhes a verdade: o que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram’. Mateus 25:40
-Sentimos em nossos corações cheios da Alegria de Deus, a necessidade de compartilhar isso com os outros, e seguindo acima de tudo a ordenança de Jesus. “MC 16:15”
-
-Objetivo
-Levar a alegria de Deus através de brincadeiras, diversão, de uma forma descontraída, para que os menos amparados, esquecidos, enfermos, entre outros, possam ter contato com a palavra de Deus, e sentir esperança em suas vidas. Entendemos que através de nossa alegria podemos mostrar as pessoas o Deus que vive em nós.
-
-Local
-O projeto tem como foco, através de nossos voluntários atingir os hospitais, postos de saúde, lares de idosos, creches, orfanatos, escolas, casas de famílias, dando suporte também em dias de recreação, EBF’s, comemoração em igrejas entre outros lugares que possivelmente venham a ter pessoas enfermas, tristes e desenganadas de suas próprias vidas, ou em condições de falta de esperança, esquecidas ou não, também em ajuntamentos onde possam ser expressada a alegria, visando trazer esperança em um Deus que pode salvar.
-
-Programa
-O projeto alegria em seu conteúdo programático abrange voluntários em comunhão plena com Deus e membros ativos de uma igreja local, utilizando-se de fantasias de palhaços ou não, e usando de nossos talentos interpretativos, em busca de um sorriso mediante a propagação do evangelho através de nossas vidas. Entendemos que a visitação em hospital, casas de saúde, creches, orfanatos, asilos ou lares de descanso, entre outros não especificados, são lugares onde pessoas precisam ser alcançadas para Cristo.
-O programa visa também uma parceria com outros projetos locais com intuito semelhante, para que possamos juntos e com maior força, propagar o evangelho a todas as pessoas, sendo o projeto com finalidade duradoura sem prazo de encerramento previsto, até que seja alcançado o objetivo.
-O projeto Toc Toc da alegria se incumbirá através de sua liderança e em parceria com a Igreja local, buscar, capacitar, e orientar os voluntários através de treinamentos, a levar as pessoas o amor de Cristo que transborda em nossas vidas, de forma divertida, e sempre de acordo com a palavra de Deus.
-Os voluntários podem ou não estar caracterizados como palhaços ou fantasiadas, desde que aprovado pela liderança.
-O Projeto alegria é uma iniciativa sem fins lucrativos, totalmente mantida e sustentada pelos seus voluntários e sem sede própria, onde cada um será responsável por seus materiais utilizados durante a execução das atividades voluntárias.
-Os treinamentos ainda serão definidos quanto as formas, os dias, hora e local para ingresso dos voluntários no projeto. Para isso será criado um adendo a este documento, que poderá ser alterado sempre de acordo com a necessidade ou disponibilidade, ou até mesmo por decisão da direção deste projeto.
-
-A Direção
-O projeto será dirigido e liderado pelo fundador Eduardo Rodrigues de Novaes e em parceria com outros colaboradores do projeto que poderá ou não ser alterado mediante a criação de um estatuto.
-
-Das restrições e exigências
-Os voluntários deverão:
-• Estar em plena comunhão com Deus
-• Ser membro ativo de uma Igreja evangélica reconhecida pela liderança
-• Estar comprometido em oração pelas obras do projeto
-• Sentir em seu coração o chamado missionário
-• Ser uma pessoa apaixonada por missões
-• Estar comprometido com o objetivo deste projeto
-• O voluntário deverá conhecer a palavra de Deus, e estar sujeito a mesma.
-• Estar disposto a se capacitar de acordo com as exigências do projeto
-• Seguir a liderança em suas definições quanto as regras de conduta estipuladas
-• Será expressamente proibido a proclamação de outro evangelho que não seja o de Cristo Jesus de acordo com a doutrina da Igreja definida
-• Os voluntários deverão ser maiores de 18 anos ou estarem acompanhados por um responsável para execução de seus trabalhos.
-• O voluntário deverá estar comprometido a obedecer às regras do local escolhido para obra, de acordo com suas normas e costumes.
-• O voluntário deverá respeitar as decisões da liderança.
-• O voluntário poderá ser impedido de exercer a função em nome do Projeto Toc toc de Alegria caso não esteja dentro das regras exigidas neste projeto.
-• Para acessar alguns locais poderá ser exigido carteira de capelão, assim é recomendado que o voluntario tenha realizado curso de capelania.`;
-
-const compressImage = (file, maxWidth = 700, quality = 0.68) => {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        if (width > maxWidth) {
-          height = Math.round((height * maxWidth) / width);
-          width = maxWidth;
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = event.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+const INITIAL_DEVOTIONAL = {
+  theme: 'Fé (Hoje)',
+  version: 'NTLH',
+  readTime: 'Leitura ~10 min',
+  title: 'A Verdade que Liberta o Coração',
+  verse:
+    '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.”',
+  reference: 'João 8:31-32 (NTLH)',
+  context:
+    'Jesus conversou no pátio do Templo em Jerusalém durante a Festa dos Tabernáculos com um grupo de judeus que havia começado a crer em suas palavras, mas que ainda carregava o orgulho de sua descendência religiosa e não percebeu a escravidão espiritual causada pelo pecado.',
+  application:
+    'Conhecer a verdade bíblica não é apenas acumular informações teológicas, mas permanecer continuamente nos ensinamentos de Cristo. Quando a Palavra governa nossas decisões diárias, somos libertos do medo, da ansiedade e das pressões deste mundo.\n\nHoje, reserve um momento para submeter suas preocupações à vontade de Deus, escolhendo obedecer ao que Ele já revelou nas Escrituras.',
+  prayer:
+    'Senhor Deus, obrigado pela Tua Palavra que ilumina o meu caminho. Ajuda-me a permanecer firme nos ensinamentos de Jesus e a experimentar a verdadeira liberdade que vem de Ti. Em nome de Jesus, amém.'
 };
 
+const QUICK_THEMES = [
+  'Fé',
+  'Família',
+  'Medo',
+  'Tristeza',
+  'Finanças',
+  'Saúde',
+  'Promessas',
+  'Casamento',
+  'Filhos',
+  'Ansiedade',
+  'Perdão',
+  'Sabedoria'
+];
+
 export default function App() {
+  const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('devocional');
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('veritas_dark') === 'true');
-  const [logoClicks, setLogoClicks] = useState(0);
-  const [showMasterAuth, setShowMasterAuth] = useState(false);
-  const [masterPassInput, setMasterPassInput] = useState('');
+  const [bibleVersion, setBibleVersion] = useState('NTLH');
+  const [customTheme, setCustomTheme] = useState('');
+  const [devotional, setDevotional] = useState(INITIAL_DEVOTIONAL);
+  const [loading, setLoading] = useState(false);
   const [cloudConnected, setCloudConnected] = useState(false);
 
-  const [bibleVersion, setBibleVersion] = useState(() => localStorage.getItem('veritas_bible_version') || 'NTLH');
-
-  const [userProfile, setUserProfile] = useState(() => {
-    const saved = localStorage.getItem('veritas_user');
-    return saved ? JSON.parse(saved) : {
-      nome: '',
-      nascimento: '',
-      igreja: '',
-      email: '',
-      faixaEtaria: 'Adulto (18+ anos)',
-      status: 'trial',
-      expiraEm: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
-    };
-  });
-
-  const [globalConfig, setGlobalConfig] = useState({
-    billingEnabled: false,
-    annualPrice: '29,90',
+  // Configurações Globais na Nuvem
+  const [settings, setSettings] = useState({
     apiKey: '',
+    masterPassword: '1234',
     systemPrompt: DEFAULT_PROMPT,
-    masterPin: '1234'
+    billingActive: false,
+    annualPrice: '29,90',
+    pixKey: '',
+    pixName: 'Projeto TOC TOC da Alegria'
   });
 
-  const [membersList, setMembersList] = useState([]);
-  const [gallery, setGallery] = useState([]);
+  // Painel Mestre
+  const [logoClicks, setLogoClicks] = useState(0);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [isMasterOpen, setIsMasterOpen] = useState(false);
+
+  // Mural TOC TOC da Alegria & Usuários
+  const [photos, setPhotos] = useState([]);
   const [newPhotoCaption, setNewPhotoCaption] = useState('');
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [showFullProject, setShowFullProject] = useState(false);
+  const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [userName, setUserName] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [userRegistered, setUserRegistered] = useState(false);
 
-  const [selectedTheme, setSelectedTheme] = useState('Palavra do Dia');
-  const [customThemeInput, setCustomThemeInput] = useState('');
-  const [pendingCustomTheme, setPendingCustomTheme] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [devotional, setDevotional] = useState({
-    tema: 'A Verdade que Liberta o Coração',
-    textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32 (NTLH)',
-    contexto: 'Jesus falava no pátio do Templo em Jerusalém durante a Festa dos Tabernáculos a um grupo de judeus que havia começado a crer em suas palavras, mas que ainda carregava o orgulho de sua descendência religiosa e não percebia a escravidão espiritual causada pelo pecado.',
-    reflexao: 'Muitas vezes confundimos conhecer informações sobre Deus com caminhar diariamente na verdade de Cristo. Jesus deixa claro que a verdadeira liberdade não nasce de uma leitura apressada, mas da permanência contínua em seus ensinamentos.\n\nQuando a Palavra de Deus se torna o nosso alimento diário, ela expõe as mentiras da ansiedade, do medo e da autossuficiência que tentam aprisionar a nossa mente. Permanecer na Palavra é permitir que Cristo molde nossas decisões, acalme nossas emoções e nos conduza com firmeza mesmo em dias nublados.\n\nReserve estes minutos para silenciar as preocupações externas e permitir que a verdade do Evangelho traga descanso e direção clara para o seu dia.',
-    oracao: 'Senhor Jesus, obrigado pela Tua Palavra que ilumina os meus passos. Ajuda-me a permanecer firme nos Teus ensinamentos hoje, libertando o meu coração de todo medo e engano. Em Teu nome, amém.'
-  });
-  const [userNotes, setUserNotes] = useState('');
-  const [copiedMsg, setCopiedMsg] = useState('');
-
+  // Sincronização em tempo real com Firestore
   useEffect(() => {
-    try {
-      const unsubConfig = onSnapshot(doc(db, 'veritas_settings', 'global'), (snap) => {
+    const settingsRef = doc(db, 'veritas_settings', 'global');
+    const unsubSettings = onSnapshot(
+      settingsRef,
+      (snapshot) => {
         setCloudConnected(true);
-        if (snap.exists()) {
-          setGlobalConfig((prev) => ({ ...prev, ...snap.data() }));
+        if (snapshot.exists()) {
+          setSettings((prev) => ({ ...prev, ...snapshot.data() }));
         }
-      });
+      },
+      (error) => {
+        console.error('Erro ao conectar Firestore:', error);
+        setCloudConnected(false);
+      }
+    );
 
-      const qGallery = query(collection(db, 'toctoc_gallery'), orderBy('createdAt', 'desc'));
-      const unsubGallery = onSnapshot(qGallery, (snapshot) => {
-        const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setGallery(items);
-      });
+    const photosQuery = query(
+      collection(db, 'veritas_photos'),
+      orderBy('createdAt', 'desc')
+    );
+    const unsubPhotos = onSnapshot(photosQuery, (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setPhotos(list);
+    });
 
-      const unsubMembers = onSnapshot(collection(db, 'veritas_members'), (snapshot) => {
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setMembersList(list);
-        if (userProfile.email) {
-          const me = list.find((m) => m.email === userProfile.email);
-          if (me) {
-            setUserProfile((prev) => ({ ...prev, status: me.status, expiraEm: me.expiraEm }));
-          }
-        }
-      });
+    const usersQuery = query(
+      collection(db, 'veritas_users'),
+      orderBy('createdAt', 'desc')
+    );
+    const unsubUsers = onSnapshot(usersQuery, (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setRegisteredUsers(list);
+    });
 
-      return () => {
-        unsubConfig();
-        unsubGallery();
-        unsubMembers();
-      };
-    } catch (e) {
-      console.warn('Aguardando configuração do Firebase:', e);
+    const savedUser = localStorage.getItem('veritas_user');
+    if (savedUser) {
+      const parsed = JSON.parse(savedUser);
+      setUserName(parsed.name || '');
+      setUserEmail(parsed.email || '');
+      setUserRegistered(true);
     }
-  }, [userProfile.email]);
 
-  useEffect(() => {
-    localStorage.setItem('veritas_dark', darkMode);
-    if (darkMode) document.documentElement.classList.add('dark');
-    else document.documentElement.classList.remove('dark');
-  }, [darkMode]);
+    return () => {
+      unsubSettings();
+      unsubPhotos();
+      unsubUsers();
+    };
+  }, []);
 
-  useEffect(() => {
-    localStorage.setItem('veritas_user', JSON.stringify(userProfile));
-  }, [userProfile]);
-
-  useEffect(() => {
-    localStorage.setItem('veritas_bible_version', bibleVersion);
-  }, [bibleVersion]);
-
-  const saveGlobalConfigToCloud = async (updatedFields) => {
-    const merged = { ...globalConfig, ...updatedFields };
-    setGlobalConfig(merged);
+  // Salvar configurações na nuvem
+  const saveGlobalSettings = async (updatedFields) => {
+    const nextSettings = { ...settings, ...updatedFields };
+    setSettings(nextSettings);
     try {
-      await setDoc(doc(db, 'veritas_settings', 'global'), merged, { merge: true });
-    } catch (e) {
+      await setDoc(doc(db, 'veritas_settings', 'global'), nextSettings, {
+        merge: true
+      });
+      setCloudConnected(true);
+    } catch (err) {
+      console.error('Erro ao salvar na nuvem:', err);
       alert('Erro ao salvar na nuvem. Verifique as regras do Firestore.');
     }
   };
 
-  const handleLogoTap = () => {
+  // Gatilho secreto de 5 cliques no brasão
+  const handleLogoClick = () => {
     const next = logoClicks + 1;
     if (next >= 5) {
       setLogoClicks(0);
-      setShowMasterAuth(true);
+      setShowPasswordModal(true);
     } else {
       setLogoClicks(next);
-      setTimeout(() => setLogoClicks(0), 3000);
     }
   };
 
-  const verifyMasterPin = (e) => {
+  const handleMasterLogin = (e) => {
     e.preventDefault();
-    if (masterPassInput === globalConfig.masterPin) {
-      setShowMasterAuth(false);
-      setMasterPassInput('');
-      setActiveTab('master');
+    if (passwordInput === (settings.masterPassword || '1234')) {
+      setIsMasterOpen(true);
+      setShowPasswordModal(false);
+      setPasswordInput('');
     } else {
-      alert('Senha mestre incorreta.');
+      alert('Senha incorreta.');
     }
   };
 
-  const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false, versaoOverride = null) => {
-    const versaoAtual = versaoOverride || bibleVersion;
-    const todayStr = new Date().toISOString().split('T')[0];
-
-    if (isCustom) {
-      const lastCustomDate = localStorage.getItem('veritas_last_custom_date');
-      if (lastCustomDate === todayStr) {
-        alert('Você já gerou o seu Tema Exclusivo de hoje. Amanhã você poderá criar um novo tema livre!');
-        return;
-      }
-    }
-
-    const cacheKey = `veritas_cache_${todayStr}_${temaSolicitado}_${userProfile.faixaEtaria}_${versaoAtual}`;
-    const cached = localStorage.getItem(cacheKey);
-    if (!isCustom && cached) {
-      setDevotional(JSON.parse(cached));
-      setSelectedTheme(`${temaSolicitado} (${duracao})`);
-      setPendingCustomTheme('');
+  // Geração de Devocional via Gemini 2.5 Flash
+  const generateDevotional = async (selectedTopic) => {
+    const cleanKey = (settings.apiKey || '').trim();
+    if (!cleanKey) {
+      alert(
+        'Nenhuma Chave API configurada. Abra o Painel Mestre (5 cliques no brasão) e cole sua chave do Google AI Studio.'
+      );
       return;
     }
 
     setLoading(true);
-    setSelectedTheme(`${temaSolicitado} (${duracao})`);
-    setPendingCustomTheme('');
-
     try {
-      if (!globalConfig.apiKey) {
-        await new Promise((r) => setTimeout(r, 500));
-        const versiculoExemplo =
-          versaoAtual === 'NVI'
-            ? `“Entregue o seu caminho ao Senhor; confie nele, e ele agirá.” — Salmos 37:5 (NVI)`
-            : `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5 (NTLH)`;
+      const promptText = `${
+        settings.systemPrompt || DEFAULT_PROMPT
+      }\n\nTema solicitado: "${selectedTopic}".\nVersão bíblica obrigatória: ${bibleVersion}.`;
 
-        const simulated = {
-          tema: `${temaSolicitado}: Confiança Plena na Palavra`,
-          textoBiblico: versiculoExemplo,
-          contexto: `O rei Davi escreveu este salmo já em idade avançada, instruindo o povo de Israel a não se abalar diante das pressões da vida, lembrando que Deus permanece fiel àqueles que descansam em suas promessas.`,
-          reflexao: `Quando enfrentamos questões ligadas a ${temaSolicitado.toLowerCase()}, nossa tendência natural é tentar resolver tudo com a força do nosso próprio braço. Contudo, a Escritura nos convida a entregar o controle ao Senhor.\n\nEste estudo nos lembra que a paz de Deus guarda o nosso coração quando colocamos nossa confiança inteiramente em Cristo. Separe um momento para meditar em como Deus já cuidou de você até aqui e entregue a Ele cada detalhe deste dia.`,
-          oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} em minha vida. Renova a minha fé e guia meus passos segundo a Tua vontade. Em nome de Jesus, amém.`
-        };
-        setDevotional(simulated);
-        if (!isCustom) localStorage.setItem(cacheKey, JSON.stringify(simulated));
-        if (isCustom) localStorage.setItem('veritas_last_custom_date', todayStr);
-        setLoading(false);
-        return;
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleanKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              temperature: 0.7,
+              responseMimeType: 'application/json'
+            }
+          })
+        }
+      );
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        console.error('Erro detalhado da API Gemini:', errData);
+        throw new Error(`HTTP ${response.status}`);
       }
 
-      const usedHistory = JSON.parse(localStorage.getItem('veritas_used_365') || '[]');
-      const fullUserPrompt = `Gere um devocional cristão evangélico.
-Tema: ${temaSolicitado}
-Versão Bíblica Obrigatória: ${versaoAtual}
-Duração do Plano: ${duracao}
-Faixa Etária: ${userProfile.faixaEtaria}
-Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${usedHistory.slice(-50).join(', ')}
+      const data = await response.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanedJson = rawText
+        .replace(/```json/gi, '')
+        .replace(/```/g, '')
+        .trim();
+      const parsed = JSON.parse(cleanedJson);
 
-Responda EXATAMENTE neste formato JSON válido:
-{
-  "tema": "...",
-  "textoBiblico": "...",
-  "contexto": "...",
-  "reflexao": "...",
-  "oracao": "..."
-}`;
-
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${globalConfig.apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: globalConfig.systemPrompt }] },
-          contents: [{ parts: [{ text: fullUserPrompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
+      setDevotional({
+        theme: `${selectedTopic.toUpperCase()} • ${bibleVersion}`,
+        version: bibleVersion,
+        readTime: 'LEITURA ~10 MIN',
+        title: parsed.title || `Reflexão sobre ${selectedTopic}`,
+        verse: parsed.verse || '',
+        reference: parsed.reference || '',
+        context: parsed.context || '',
+        application: parsed.application || '',
+        prayer: parsed.prayer || ''
       });
-
-      const data = await res.json();
-      const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
-      setDevotional(parsed);
-
-      const updatedHistory = [...usedHistory, parsed.textoBiblico].slice(-365);
-      localStorage.setItem('veritas_used_365', JSON.stringify(updatedHistory));
-
-      if (!isCustom) localStorage.setItem(cacheKey, JSON.stringify(parsed));
-      if (isCustom) localStorage.setItem('veritas_last_custom_date', todayStr);
-    } catch (err) {
-      alert('Verifique a chave de API no Painel Mestre ou sua conexão com a internet.');
+    } catch (error) {
+      console.error('Falha ao gerar devocional:', error);
+      alert(
+        'Não foi possível gerar o devocional. Verifique se a chave da API está correta no Painel Mestre ou sua conexão.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVersionChange = (novaVersao) => {
-    setBibleVersion(novaVersao);
-    const temaBase = selectedTheme.split(' (')[0];
-    generateDevotional(temaBase, 'Hoje', false, novaVersao);
-  };
-
-  const copyText = (text, label = 'Copiado!') => {
-    navigator.clipboard.writeText(text);
-    setCopiedMsg(label);
-    setTimeout(() => setCopiedMsg(''), 2500);
-  };
-
-  const shareWhatsApp = () => {
-    const msg = `*VERITAS — Na Verdade da Palavra*\n\n*${devotional.tema}*\n\n_${devotional.textoBiblico}_\n\n*Contexto:*\n${devotional.contexto}\n\n*Devocional:*\n${devotional.reflexao}\n\n*Oração:*\n_${devotional.oracao}_`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-  };
-
-  const handleSaveProfile = async (e) => {
-    e.preventDefault();
-    if (!userProfile.nome || !userProfile.email) {
-      alert('Preencha pelo menos seu Nome Completo e E-mail.');
-      return;
-    }
-    const cleanEmail = userProfile.email.trim().toLowerCase();
-    const updatedUser = { ...userProfile, email: cleanEmail };
-    setUserProfile(updatedUser);
-    try {
-      await setDoc(doc(db, 'veritas_members', cleanEmail), updatedUser, { merge: true });
-      alert('Cadastro salvo na nuvem com sucesso!');
-    } catch {
-      alert('Cadastro salvo localmente.');
-    }
-  };
-
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files[0];
+  // Upload de Foto no Mural (convertida para Base64 otimizado)
+  const handleAddPhoto = (e) => {
+    const file = e.target.files?.[0];
     if (!file) return;
-    setUploadingPhoto(true);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement('canvas');
+        const maxWidth = 800;
+        const scale = Math.min(1, maxWidth / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+
+        try {
+          await addDoc(collection(db, 'veritas_photos'), {
+            imageUrl: compressedDataUrl,
+            caption: newPhotoCaption.trim() || 'TOC TOC da Alegria',
+            createdAt: new Date().toISOString()
+          });
+          setNewPhotoCaption('');
+        } catch (err) {
+          console.error('Erro ao enviar foto:', err);
+          alert('Erro ao salvar foto na nuvem.');
+        }
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeletePhoto = async (id) => {
     try {
-      const compressedUrl = await compressImage(file, 700, 0.68);
-      const captionToUse = newPhotoCaption.trim() || 'Visita Missionária TOC TOC da Alegria';
-      await addDoc(collection(db, 'toctoc_gallery'), {
-        url: compressedUrl,
-        caption: captionToUse,
-        createdAt: Date.now()
-      });
-      setNewPhotoCaption('');
+      await deleteDoc(doc(db, 'veritas_photos', id));
     } catch (err) {
-      alert('Não foi possível enviar a foto para a nuvem. Verifique a conexão.');
-    } finally {
-      setUploadingPhoto(false);
-      e.target.value = '';
+      console.error('Erro ao excluir foto:', err);
     }
   };
 
-  const updatePhotoCaption = async (id, newText) => {
-    setGallery((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, caption: newText } : item))
-    );
+  const handleRegisterUser = async (e) => {
+    e.preventDefault();
+    if (!userName.trim() || !userEmail.trim()) return;
     try {
-      await updateDoc(doc(db, 'toctoc_gallery', id), { caption: newText });
-    } catch (e) {
-      console.warn(e);
-    }
-  };
-
-  const deleteGalleryPhoto = async (id) => {
-    try {
-      await deleteDoc(doc(db, 'toctoc_gallery', id));
-    } catch (e) {
-      alert('Erro ao excluir foto.');
-    }
-  };
-
-  const activateMemberYear = async (email) => {
-    const nextYear = new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0];
-    try {
-      await updateDoc(doc(db, 'veritas_members', email), {
-        status: 'active',
-        expiraEm: nextYear
+      await addDoc(collection(db, 'veritas_users'), {
+        name: userName.trim(),
+        email: userEmail.trim(),
+        createdAt: new Date().toISOString()
       });
-    } catch (e) {
-      alert('Erro ao atualizar membro na nuvem.');
+      localStorage.setItem(
+        'veritas_user',
+        JSON.stringify({ name: userName.trim(), email: userEmail.trim() })
+      );
+      setUserRegistered(true);
+      alert('Cadastro salvo com sucesso!');
+    } catch (err) {
+      console.error('Erro ao cadastrar usuário:', err);
     }
   };
 
-  const isExpired = globalConfig.billingEnabled && userProfile.status !== 'active' && new Date() > new Date(userProfile.expiraEm);
+  const handleShareWhatsApp = () => {
+    const text = `*${devotional.title}*\n\n${devotional.verse} — _${devotional.reference}_\n\n*Aplicação:*\n${devotional.application}\n\n*Oração:*\n${devotional.prayer}\n\n_Enviado pelo App Veritas_`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  const bgMain = darkMode
+    ? 'bg-[#181512] text-[#F3ECE1]'
+    : 'bg-[#F5EFE6] text-[#2C2219]';
+  const cardBg = darkMode
+    ? 'bg-[#221D18] border-[#3A3026]'
+    : 'bg-[#FAF6F0] border-[#E2D6C5]';
+  const subCardBg = darkMode
+    ? 'bg-[#2A241E] border-[#3F352B]'
+    : 'bg-[#F1E8DB] border-[#DFD2C0]';
+  const inputBg = darkMode
+    ? 'bg-[#181512] border-[#3F352B] text-[#F3ECE1]'
+    : 'bg-white border-[#D6C7B2] text-[#2C2219]';
+  const primaryBtn = 'bg-[#4A3520] hover:bg-[#382717] text-[#FAF6F0]';
 
   return (
-    <div className="min-h-screen bg-[#F5EFE2] dark:bg-[#161412] text-[#2C241B] dark:text-[#E8DFD1] font-sans-ui transition-colors duration-300 flex flex-col justify-between">
-      <div>
-        <header className="border-b border-[#D8CCB8] dark:border-[#2E2924] bg-[#EFE6D5]/90 dark:bg-[#1C1917]/90 backdrop-blur-sm sticky top-0 z-30 print:hidden">
-          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div onClick={handleLogoTap} className="flex items-center gap-3 cursor-pointer select-none">
-              <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-[#8C6D46] shadow-md bg-[#111] flex items-center justify-center shrink-0 p-1">
-                <img
-                  src="/brasao-leao.png"
-                  alt="Escudo Veritas"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <div>
-                <h1 className="font-display text-xl sm:text-2xl font-bold tracking-wider text-[#5C4326] dark:text-[#D4B483]">
-                  VERITAS
-                </h1>
-                <p className="text-[11px] italic font-serif-read text-[#6E5A44] dark:text-[#A89882]">
-                  “Conhecereis a verdade e a verdade vos libertará”
-                </p>
-              </div>
+    <div className={`min-h-screen flex flex-col transition-colors duration-300 ${bgMain}`}>
+      {/* Cabeçalho com Brasão Leão */}
+      <header className="max-w-3xl w-full mx-auto px-4 pt-6 pb-4">
+        <div className="flex items-center justify-between">
+          <div
+            onClick={handleLogoClick}
+            className="flex items-center gap-3 cursor-pointer select-none"
+            title="Veritas"
+          >
+            <img
+              src="/brasao-leao.png"
+              alt="Brasão Veritas"
+              className="w-12 h-12 rounded-full object-cover border-2 border-[#C5A059] shadow-md bg-[#1F1A14]"
+            />
+            <div>
+              <h1 className="text-2xl font-serif font-bold tracking-wider">
+                VERITAS
+              </h1>
+              <p className="text-xs italic opacity-75">
+                “Conhecereis a verdade e a verdade vos libertará”
+              </p>
             </div>
-
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="p-2 rounded-full border border-[#D4C5AE] dark:border-[#38322C] hover:bg-[#E6DAC6] dark:hover:bg-[#292420]"
-            >
-              {darkMode ? <Sun className="w-5 h-5 text-[#D4B483]" /> : <Moon className="w-5 h-5 text-[#5C4326]" />}
-            </button>
           </div>
 
-          <nav className="max-w-3xl mx-auto px-4 flex gap-2 border-t border-[#E2D6C3] dark:border-[#26221E]">
+          <div className="flex items-center gap-2">
+            {isMasterOpen && (
+              <button
+                onClick={() => setIsMasterOpen(false)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-red-800 text-white hover:bg-red-700"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sair do Painel
+              </button>
+            )}
+            <button
+              onClick={() => setDarkMode(!darkMode)}
+              className={`p-2.5 rounded-full border ${cardBg} shadow-sm`}
+              aria-label="Alternar tema"
+            >
+              {darkMode ? (
+                <Sun className="w-5 h-5 text-[#C5A059]" />
+              ) : (
+                <Moon className="w-5 h-5 text-[#4A3520]" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Navegação */}
+        {!isMasterOpen && (
+          <nav className="grid grid-cols-3 gap-2 mt-6 border-b border-[#D8CBB8] dark:border-[#3A3026] pb-2">
             <button
               onClick={() => setActiveTab('devocional')}
-              className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
+              className={`flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-lg transition ${
                 activeTab === 'devocional'
-                  ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
-                  : 'border-transparent opacity-70 hover:opacity-100'
+                  ? 'bg-[#4A3520] text-[#FAF6F0]'
+                  : 'opacity-75 hover:opacity-100'
               }`}
             >
-              <BookOpen className="w-4 h-4" /> Devocional
+              <BookOpen className="w-4 h-4" />
+              Devocional
             </button>
             <button
               onClick={() => setActiveTab('projeto')}
-              className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
+              className={`flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-lg transition ${
                 activeTab === 'projeto'
-                  ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
-                  : 'border-transparent opacity-70 hover:opacity-100'
+                  ? 'bg-[#4A3520] text-[#FAF6F0]'
+                  : 'opacity-75 hover:opacity-100'
               }`}
             >
-              <HeartHandshake className="w-4 h-4" /> Contribua / Projeto
+              <Heart className="w-4 h-4" />
+              Contribua / Projeto
             </button>
             <button
-              onClick={() => setActiveTab('config')}
-              className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
-                activeTab === 'config'
-                  ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
-                  : 'border-transparent opacity-70 hover:opacity-100'
+              onClick={() => setActiveTab('perfil')}
+              className={`flex items-center justify-center gap-2 py-2 text-sm font-medium rounded-lg transition ${
+                activeTab === 'perfil'
+                  ? 'bg-[#4A3520] text-[#FAF6F0]'
+                  : 'opacity-75 hover:opacity-100'
               }`}
             >
-              <Settings className="w-4 h-4" /> Perfil & Ajustes
+              <Settings className="w-4 h-4" />
+              Perfil e Ajustes
             </button>
           </nav>
-        </header>
-
-        {showMasterAuth && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-            <form onSubmit={verifyMasterPin} className="bg-[#FAF6EE] dark:bg-[#221E1B] p-6 rounded-xl max-w-xs w-full border border-[#C9B99F] shadow-xl">
-              <div className="flex items-center gap-2 mb-3 text-[#5C4326] dark:text-[#D4B483] font-bold">
-                <Lock className="w-5 h-5" /> Acesso Mestre
-              </div>
-              <input
-                type="password"
-                placeholder="Digite a senha mestre"
-                value={masterPassInput}
-                onChange={(e) => setMasterPassInput(e.target.value)}
-                className="w-full px-3 py-2 rounded border border-[#C9B99F] bg-white dark:bg-[#161412] mb-4"
-                autoFocus
-              />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowMasterAuth(false)} className="px-3 py-1.5 text-sm opacity-75">
-                  Cancelar
-                </button>
-                <button type="submit" className="px-4 py-1.5 text-sm bg-[#6E4E2E] text-white rounded font-semibold">
-                  Entrar
-                </button>
-              </div>
-            </form>
-          </div>
         )}
+      </header>
 
-        <main className="max-w-3xl mx-auto px-4 pt-6 pb-10">
-          {isExpired && activeTab === 'devocional' && (
-            <div className="bg-[#FAF5EA] dark:bg-[#211D1A] border border-[#D4C3A8] dark:border-[#3A332C] rounded-2xl p-6 text-center shadow-md">
-              <ShieldCheck className="w-12 h-12 mx-auto text-[#7A5832] dark:text-[#D4B483] mb-3" />
-              <h2 className="font-display text-xl font-bold mb-2">Seu período de teste de 3 dias encerrou</h2>
-              <p className="text-sm opacity-85 mb-4 max-w-md mx-auto">
-                Para continuar gerando seus devocionais diários e apoiar integralmente as visitas missionárias do projeto social, ative sua assinatura anual de <strong>R$ {globalConfig.annualPrice}</strong>.
-              </p>
-              <div className="bg-[#EFE6D5] dark:bg-[#161412] p-4 rounded-xl max-w-sm mx-auto mb-4 border border-[#D8CCB8] dark:border-[#2E2924]">
-                <p className="text-xs uppercase tracking-wider opacity-70 mb-1">Chave Pix (E-mail)</p>
-                <p className="font-mono font-bold text-sm select-all mb-3">toctocdaalegria@gmail.com</p>
-                <button
-                  onClick={() => copyText('toctocdaalegria@gmail.com', 'Chave Pix copiada!')}
-                  className="w-full py-2 bg-[#6E4E2E] text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
-                >
-                  <Copy className="w-4 h-4" /> {copiedMsg || 'Copiar Chave Pix'}
-                </button>
-              </div>
-              <a
-                href={`https://wa.me/5511992927033?text=${encodeURIComponent(`Olá Eduardo! Fiz o Pix de R$ ${globalConfig.annualPrice} para ativar meu acesso anual no Veritas. Meu e-mail cadastrado é: ${userProfile.email}`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 text-white rounded-lg text-sm font-semibold"
+      {/* Modal de Senha do Painel Mestre */}
+      {showPasswordModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <form
+            onSubmit={handleMasterLogin}
+            className={`max-w-sm w-full p-6 rounded-2xl border ${cardBg} shadow-xl space-y-4`}
+          >
+            <div className="flex items-center gap-2 text-[#C5A059]">
+              <Lock className="w-5 h-5" />
+              <h2 className="font-serif font-bold text-lg">Acesso Mestre</h2>
+            </div>
+            <input
+              type="password"
+              placeholder="Digite a senha mestre"
+              value={passwordInput}
+              onChange={(e) => setPasswordInput(e.target.value)}
+              className={`w-full px-4 py-2.5 rounded-xl border ${inputBg}`}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="px-4 py-2 text-sm rounded-xl opacity-75"
               >
-                <MessageCircle className="w-4 h-4" /> Enviar Comprovante no WhatsApp
-              </a>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className={`px-5 py-2 text-sm font-medium rounded-xl ${primaryBtn}`}
+              >
+                Entrar
+              </button>
             </div>
-          )}
+          </form>
+        </div>
+      )}
 
-          {activeTab === 'devocional' && !isExpired && (
-            <div className="space-y-6">
-              <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-4 sm:p-5 print:hidden space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    onClick={() => generateDevotional('Palavra do Dia', 'Hoje', false)}
-                    className="px-4 py-2 bg-[#6E4E2E] hover:bg-[#5A3F24] text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm transition"
-                  >
-                    <Sparkles className="w-4 h-4" /> Palavra do Dia
-                  </button>
-
-                  <div className="flex items-center gap-1.5 bg-[#E3D5BE] dark:bg-[#2B2621] p-1 rounded-xl">
-                    <span className="text-[11px] font-semibold px-2 text-[#5C4326] dark:text-[#D4B483]">Bíblia:</span>
-                    {['NTLH', 'NVI'].map((ver) => (
-                      <button
-                        key={ver}
-                        onClick={() => handleVersionChange(ver)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
-                          bibleVersion === ver
-                            ? 'bg-[#6E4E2E] text-white shadow-sm'
-                            : 'text-[#5C4326] dark:text-[#D4B483] hover:bg-black/5'
-                        }`}
-                      >
-                        {ver}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">Temas Rápidos</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {TEMAS_RAPIDOS.map((tema) => (
-                      <button
-                        key={tema}
-                        onClick={() => generateDevotional(tema, 'Hoje', false)}
-                        className="py-2 px-2 text-xs sm:text-sm font-medium rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832] transition text-center"
-                      >
-                        {tema}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
-                    Tema Exclusivo (1 geração livre por dia)
-                  </p>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={customThemeInput}
-                      onChange={(e) => setCustomThemeInput(e.target.value)}
-                      placeholder="Ex: Paciência no lar, Salmo 23, Vencer o desânimo..."
-                      className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                    />
-                    <button
-                      onClick={() => {
-                        if (customThemeInput.trim()) setPendingCustomTheme(customThemeInput.trim());
-                      }}
-                      className="px-4 py-2 bg-[#5C4326] text-white rounded-xl text-sm font-semibold"
-                    >
-                      Estudar
-                    </button>
-                  </div>
-
-                  {pendingCustomTheme && (
-                    <div className="mt-3 p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold">
-                        Estudar “{pendingCustomTheme}” por quanto tempo?
-                      </span>
-                      <div className="flex gap-1.5">
-                        {['Apenas Hoje', 'Semana (7 dias)', 'Mês (30 dias)'].map((opt) => (
-                          <button
-                            key={opt}
-                            onClick={() => generateDevotional(pendingCustomTheme, opt, true)}
-                            className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#6E4E2E] text-white hover:bg-[#573D23]"
-                          >
-                            {opt}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 sm:p-10 shadow-md font-serif-read leading-relaxed">
-                {loading ? (
-                  <div className="py-16 text-center space-y-3">
-                    <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
-                    <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra ({bibleVersion})...</p>
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
-                      <span className="text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472]">
-                        {selectedTheme} • {bibleVersion} • Leitura ~10 min
-                      </span>
-                      <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1">
-                        {devotional.tema}
-                      </h2>
-                    </div>
-
-                    <blockquote className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic text-base sm:text-lg">
-                      {devotional.textoBiblico}
-                    </blockquote>
-
-                    <div>
-                      <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
-                        Contexto
-                      </h3>
-                      <p className="text-base text-justify">{devotional.contexto}</p>
-                    </div>
-
-                    <div className="space-y-4 text-base sm:text-[17px] text-justify">
-                      {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
-                        <p key={idx}>{paragrafo}</p>
-                      ))}
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-[#F4ECE0]/70 dark:bg-[#26211D]/70 border border-[#E2D4BC] dark:border-[#332C26]">
-                      <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1">
-                        Oração
-                      </h3>
-                      <p className="italic text-base">{devotional.oracao}</p>
-                    </div>
-
-                    <div className="pt-4 border-t border-[#E5D9C3] dark:border-[#2F2923] font-sans-ui">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-2">
-                        Minhas Anotações e Experiências com Deus
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={userNotes}
-                        onChange={(e) => setUserNotes(e.target.value)}
-                        placeholder="Escreva aqui o que Deus falou ao seu coração hoje ou seus pedidos de oração (sairá junto ao gerar o PDF)..."
-                        className="w-full p-3 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#38312A] bg-[#FAF6EE] dark:bg-[#161412] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
-                      <button
-                        onClick={shareWhatsApp}
-                        className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <Share2 className="w-4 h-4" /> WhatsApp
-                      </button>
-                      <button
-                        onClick={() =>
-                          copyText(
-                            `${devotional.tema}\n\n${devotional.textoBiblico}\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}`,
-                            'Devocional copiado!'
-                          )
-                        }
-                        className="flex-1 sm:flex-none px-4 py-2.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <Copy className="w-4 h-4" /> {copiedMsg || 'Copiar Texto'}
-                      </button>
-                      <button
-                        onClick={() => window.print()}
-                        className="flex-1 sm:flex-none px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <FileText className="w-4 h-4" /> Gerar PDF
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </article>
-            </div>
-          )}
-
-          {activeTab === 'projeto' && (
-            <div className="space-y-6">
-              <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 text-center shadow-sm">
-                <img
-                  src="/logo-toctoc.png"
-                  alt="TOC TOC da Alegria"
-                  className="w-40 h-40 mx-auto object-contain mb-3 rounded-xl"
-                />
-                <h2 className="font-display text-2xl font-bold text-[#5C4326] dark:text-[#D4B483]">
-                  Projeto TOC TOC da Alegria
+      {/* Conteúdo Principal */}
+      <main className="max-w-3xl w-full mx-auto px-4 flex-1 pb-12 space-y-6">
+        {/* PAINEL MESTRE */}
+        {isMasterOpen ? (
+          <div className="space-y-6">
+            <div className={`p-6 rounded-2xl border ${cardBg} space-y-5`}>
+              <div className="flex items-center justify-between border-b border-[#D8CBB8] pb-3">
+                <h2 className="font-serif text-xl font-bold">
+                  Painel Mestre — Eduardo
                 </h2>
-                <p className="text-xs font-medium opacity-75 mt-1">
-                  Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”) • Igreja Ceifa de Severínia
-                </p>
-
-                <div className="mt-4 text-sm sm:text-base font-serif-read text-justify space-y-3 leading-relaxed">
-                  <p>
-                    O <strong>TOC TOC da Alegria</strong> nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
-                  </p>
-                  <p>
-                    Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: <em>“O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram”</em> (Mateus 25:40).
-                  </p>
-                </div>
-
-                <div className="mt-5 flex flex-wrap justify-center gap-3">
-                  <a
-                    href="https://instagram.com/toctocdaalegria"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-pink-600 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm"
-                  >
-                    Instagram @toctocdaalegria <ExternalLink className="w-4 h-4" />
-                  </a>
-                  <button
-                    onClick={() => setShowFullProject(!showFullProject)}
-                    className="px-4 py-2 rounded-xl border border-[#C9B99F] dark:border-[#3A332C] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
-                  >
-                    {showFullProject ? 'Ocultar Projeto na Íntegra' : 'Ler Projeto Completo na Íntegra'}
-                    {showFullProject ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </button>
-                </div>
-
-                {showFullProject && (
-                  <div className="mt-5 p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#161412] border border-[#D8C8AE] dark:border-[#2E2924] text-left text-xs sm:text-sm font-serif-read whitespace-pre-line leading-relaxed">
-                    {PROJETO_NA_INTEGRA}
-                  </div>
-                )}
-              </div>
-
-              <section className="space-y-3">
-                <h3 className="font-display text-lg font-bold text-center text-[#5C4326] dark:text-[#D4B483]">
-                  Como Você Pode Contribuir com Esta Missão
-                </h3>
-
-                <div className="grid sm:grid-cols-3 gap-4">
-                  <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-full bg-[#EFE6D5] dark:bg-[#2B2520] flex items-center justify-center text-[#7A5832] dark:text-[#D4B483] mb-3">
-                        <Heart className="w-5 h-5" />
-                      </div>
-                      <h4 className="font-bold text-base mb-1">1. Orando</h4>
-                      <p className="text-xs opacity-85 leading-relaxed">
-                        Interceda pelas visitas nos hospitais, creches e lares, pela saúde dos voluntários e para que cada sorriso abra portas para o Evangelho de Cristo.
-                      </p>
-                    </div>
-                    <p className="text-[11px] italic text-[#8C6D46] mt-3">“A oração de um justo é poderosa e eficaz.” Tg 5:16</p>
-                  </div>
-
-                  <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-full bg-[#EFE6D5] dark:bg-[#2B2520] flex items-center justify-center text-[#7A5832] dark:text-[#D4B483] mb-3">
-                        <Users className="w-5 h-5" />
-                      </div>
-                      <h4 className="font-bold text-base mb-1">2. Se Voluntariando</h4>
-                      <p className="text-xs opacity-85 leading-relaxed">
-                        Sente o chamado missionário no coração? Venha caminhar conosco nas visitações e treinamentos (caracterizado ou não). Fale diretamente comigo:
-                      </p>
-                    </div>
-                    <a
-                      href={`https://wa.me/5511992927033?text=${encodeURIComponent('Olá Eduardo! Quero saber como posso ser voluntário no Projeto TOC TOC da Alegria.')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-4 w-full py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
-                    >
-                      <MessageCircle className="w-4 h-4" /> (11) 99292-7033 • Eduardo
-                    </a>
-                  </div>
-
-                  <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-full bg-[#EFE6D5] dark:bg-[#2B2520] flex items-center justify-center text-[#7A5832] dark:text-[#D4B483] mb-3">
-                        <Wallet className="w-5 h-5" />
-                      </div>
-                      <h4 className="font-bold text-base mb-1">3. Contribuindo Financeiramente</h4>
-                      <p className="text-xs opacity-85 leading-relaxed">
-                        Adquira sua licença anual do aplicativo ou oferte <strong>qualquer valor</strong> via Pix para custear materiais, livros e ações nas visitas:
-                      </p>
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      <div className="p-2 rounded-lg bg-[#EFE6D5] dark:bg-[#161412] text-center font-mono text-[11px] font-bold select-all">
-                        toctocdaalegria@gmail.com
-                      </div>
-                      <button
-                        onClick={() => copyText('toctocdaalegria@gmail.com', 'Pix copiado!')}
-                        className="w-full py-2 px-3 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copiar Chave Pix'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <section className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6">
-                <h3 className="font-display text-lg font-bold text-[#5C4326] dark:text-[#D4B483] mb-3">
-                  Mural de Visitas e Alegria
-                </h3>
-                {gallery.length === 0 ? (
-                  <p className="text-xs opacity-70 italic text-center py-6">
-                    Em breve novas fotos das visitas em hospitais e creches serão publicadas aqui.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {gallery.map((item) => (
-                      <div key={item.id} className="rounded-xl overflow-hidden border border-[#D8C8AE] dark:border-[#2E2924] bg-[#F4ECE0] dark:bg-[#161412]">
-                        <img src={item.url} alt={item.caption} className="w-full h-56 object-cover" />
-                        <p className="p-3 text-xs sm:text-sm font-medium">{item.caption}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-
-          {activeTab === 'config' && (
-            <form onSubmit={handleSaveProfile} className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 space-y-4 shadow-sm">
-              <h2 className="font-display text-xl font-bold text-[#5C4326] dark:text-[#D4B483]">
-                Meu Perfil e Preferências
-              </h2>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Nome Completo</label>
-                  <input
-                    type="text"
-                    value={userProfile.nome}
-                    onChange={(e) => setUserProfile({ ...userProfile, nome: e.target.value })}
-                    placeholder="Seu nome completo"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Data de Nascimento</label>
-                  <input
-                    type="date"
-                    value={userProfile.nascimento}
-                    onChange={(e) => setUserProfile({ ...userProfile, nascimento: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Igreja a qual é membro</label>
-                  <input
-                    type="text"
-                    value={userProfile.igreja}
-                    onChange={(e) => setUserProfile({ ...userProfile, igreja: e.target.value })}
-                    placeholder="Ex: Igreja Ceifa de Severínia"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">E-mail (Identificador da Assinatura)</label>
-                  <input
-                    type="email"
-                    value={userProfile.email}
-                    onChange={(e) => setUserProfile({ ...userProfile, email: e.target.value })}
-                    placeholder="seuemail@exemplo.com"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold mb-1">Linguagem por Faixa Etária (Padrão)</label>
-                <select
-                  value={userProfile.faixaEtaria}
-                  onChange={(e) => setUserProfile({ ...userProfile, faixaEtaria: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                >
-                  <option value="Criança (até 10 anos)">Criança (até 10 anos)</option>
-                  <option value="Adolescente (11 a 17 anos)">Adolescente (11 a 17 anos)</option>
-                  <option value="Adulto (18+ anos)">Adulto (18+ anos)</option>
-                </select>
-              </div>
-
-              <div className="pt-2 flex items-center justify-between">
-                <span className="text-xs opacity-75">
-                  Status: <strong>{userProfile.status === 'active' ? 'Anuidade Ativa' : 'Período Aberto / Teste'}</strong> (até {userProfile.expiraEm})
+                <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-800/20 text-emerald-700 dark:text-emerald-400 font-medium">
+                  Sincronização Global
                 </span>
-                <button type="submit" className="px-5 py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold">
-                  Salvar Cadastro
-                </button>
-              </div>
-            </form>
-          )}
-
-          {activeTab === 'master' && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between bg-[#5C4326] text-white p-4 rounded-2xl">
-                <div>
-                  <h2 className="font-display font-bold text-lg">Painel Mestre — Eduardo</h2>
-                  <p className="text-xs opacity-80">Sincronização em tempo real com todos os celulares</p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('devocional')}
-                  className="px-3 py-1.5 bg-white/20 rounded-lg text-xs font-semibold"
-                >
-                  Sair do Painel
-                </button>
               </div>
 
-              <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-4">
+              {/* Cobrança e Senha */}
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="font-bold text-base">Sistema de Cobrança Anual</h3>
-                    <p className="text-xs opacity-75">Ative quando quiser começar a cobrar anuidade após 3 dias</p>
+                    <h3 className="font-bold text-sm">
+                      Sistema de Cobrança Anual
+                    </h3>
+                    <p className="text-xs opacity-75">
+                      Ative quando quiser começar a cobrar anuidade após 3 dias
+                    </p>
                   </div>
                   <input
                     type="checkbox"
-                    checked={globalConfig.billingEnabled}
-                    onChange={(e) => saveGlobalConfigToCloud({ billingEnabled: e.target.checked })}
-                    className="w-5 h-5 accent-[#6E4E2E]"
+                    checked={settings.billingActive}
+                    onChange={(e) =>
+                      saveGlobalSettings({ billingActive: e.target.checked })
+                    }
+                    className="w-5 h-5 accent-[#4A3520]"
                   />
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Valor da Anuidade (R$)</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      Valor da Anuidade (R$)
+                    </label>
                     <input
                       type="text"
-                      value={globalConfig.annualPrice}
-                      onBlur={(e) => saveGlobalConfigToCloud({ annualPrice: e.target.value })}
-                      onChange={(e) => setGlobalConfig({ ...globalConfig, annualPrice: e.target.value })}
-                      className="w-full px-3 py-1.5 text-sm rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                      value={settings.annualPrice}
+                      onChange={(e) =>
+                        setSettings({ ...settings, annualPrice: e.target.value })
+                      }
+                      onBlur={(e) =>
+                        saveGlobalSettings({ annualPrice: e.target.value })
+                      }
+                      className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Alterar Senha Mestre</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      Alterar Senha Mestre
+                    </label>
                     <input
                       type="text"
-                      value={globalConfig.masterPin}
-                      onBlur={(e) => saveGlobalConfigToCloud({ masterPin: e.target.value })}
-                      onChange={(e) => setGlobalConfig({ ...globalConfig, masterPin: e.target.value })}
-                      className="w-full px-3 py-1.5 text-sm rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                      value={settings.masterPassword}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          masterPassword: e.target.value
+                        })
+                      }
+                      onBlur={(e) =>
+                        saveGlobalSettings({ masterPassword: e.target.value })
+                      }
+                      className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
                     />
                   </div>
                 </div>
 
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider opacity-75 mb-2">
-                    Usuários Cadastrados na Nuvem ({membersList.length})
-                  </h4>
-                  {membersList.length === 0 ? (
-                    <p className="text-xs italic opacity-70">Nenhum usuário cadastrado ainda.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Chave PIX (Contribuições)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="CPF, E-mail ou Chave Aleatória"
+                      value={settings.pixKey || ''}
+                      onChange={(e) =>
+                        setSettings({ ...settings, pixKey: e.target.value })
+                      }
+                      onBlur={(e) =>
+                        saveGlobalSettings({ pixKey: e.target.value })
+                      }
+                      className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Favorecido PIX
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.pixName || ''}
+                      onChange={(e) =>
+                        setSettings({ ...settings, pixName: e.target.value })
+                      }
+                      onBlur={(e) =>
+                        saveGlobalSettings({ pixName: e.target.value })
+                      }
+                      className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
+                    />
+                  </div>
+                </div>
+
+                {/* Lista de Usuários */}
+                <div className="pt-2">
+                  <p className="text-xs font-bold uppercase tracking-wider opacity-75 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5" />
+                    Usuários Cadastrados na Nuvem ( {registeredUsers.length} )
+                  </p>
+                  {registeredUsers.length === 0 ? (
+                    <p className="text-xs italic opacity-60 mt-1">
+                      Nenhum usuário cadastrado ainda.
+                    </p>
                   ) : (
-                    <div className="space-y-2">
-                      {membersList.map((m) => (
-                        <div key={m.email} className="p-3 rounded-xl border border-[#D8C8AE] dark:border-[#2E2924] flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div>
-                            <p className="font-bold">{m.nome} ({m.igreja})</p>
-                            <p className="opacity-75">{m.email} • Vence em: {m.expiraEm}</p>
-                          </div>
-                          <button
-                            onClick={() => activateMemberYear(m.email)}
-                            className="px-3 py-1.5 bg-emerald-700 text-white rounded-lg font-semibold"
-                          >
-                            Liberar +1 Ano
-                          </button>
+                    <div className="mt-2 max-h-36 overflow-y-auto space-y-1.5">
+                      {registeredUsers.map((u) => (
+                        <div
+                          key={u.id}
+                          className={`text-xs px-3 py-2 rounded-lg border ${subCardBg} flex justify-between`}
+                        >
+                          <span className="font-medium">{u.name}</span>
+                          <span className="opacity-75">{u.email}</span>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
               </div>
+            </div>
 
-              <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-4">
-                <div>
-                  <h3 className="font-bold text-base">Fotos do Mural TOC TOC da Alegria (Nuvem)</h3>
-                  <p className="text-xs opacity-75">As fotos enviadas aqui aparecem automaticamente no celular de todos os usuários.</p>
-                </div>
+            {/* Fotos do Mural */}
+            <div className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
+              <div>
+                <h3 className="font-serif font-bold text-base">
+                  Fotos do Mural TOC TOC da Alegria (Nuvem)
+                </h3>
+                <p className="text-xs opacity-75">
+                  As fotos enviadas aqui aparecem automaticamente no celular de
+                  todos os usuários.
+                </p>
+              </div>
 
-                <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  placeholder="Legenda para a próxima foto (opcional)"
+                  value={newPhotoCaption}
+                  onChange={(e) => setNewPhotoCaption(e.target.value)}
+                  className={`flex-1 px-3.5 py-2 rounded-xl border text-sm ${inputBg}`}
+                />
+                <label
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium cursor-pointer ${primaryBtn}`}
+                >
+                  <Plus className="w-4 h-4" />
+                  Adicionar foto
                   <input
-                    type="text"
-                    placeholder="Legenda para a próxima foto (opcional)"
-                    value={newPhotoCaption}
-                    onChange={(e) => setNewPhotoCaption(e.target.value)}
-                    className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAddPhoto}
+                    className="hidden"
                   />
-                  <label className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold cursor-pointer shrink-0">
-                    <Plus className="w-4 h-4" /> {uploadingPhoto ? 'Enviando...' : 'Adicionar Foto'}
-                    <input type="file" accept="image/*" onChange={handlePhotoUpload} disabled={uploadingPhoto} className="hidden" />
-                  </label>
-                </div>
+                </label>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  {gallery.map((g) => (
-                    <div key={g.id} className="relative rounded-xl overflow-hidden border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] p-2 space-y-2">
-                      <div className="relative">
-                        <img src={g.url} alt={g.caption} className="w-full h-36 object-cover rounded-lg" />
+              {photos.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
+                  {photos.map((photo) => (
+                    <div
+                      key={photo.id}
+                      className={`relative rounded-xl overflow-hidden border ${subCardBg}`}
+                    >
+                      <img
+                        src={photo.imageUrl}
+                        alt={photo.caption}
+                        className="w-full h-28 object-cover"
+                      />
+                      <div className="p-2 flex items-center justify-between gap-1">
+                        <span className="text-xs truncate">{photo.caption}</span>
                         <button
-                          type="button"
-                          onClick={() => deleteGalleryPhoto(g.id)}
-                          className="absolute top-2 right-2 p-1.5 bg-red-600 text-white rounded-full shadow"
-                          title="Excluir foto"
+                          onClick={() => handleDeletePhoto(photo.id)}
+                          className="text-red-600 hover:text-red-800 p-1"
+                          title="Remover foto"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase opacity-60 mb-1">Legenda desta foto:</label>
-                        <input
-                          type="text"
-                          value={g.caption}
-                          onChange={(e) => updatePhotoCaption(g.id, e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-white dark:bg-[#1E1A17]"
-                        />
-                      </div>
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+
+            {/* Chave Gemini API & Prompt */}
+            <div className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
+              <h3 className="font-serif font-bold text-base">
+                Chave Gemini API & Prompt Teológico Mestre
+              </h3>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  API Chave do Google AI Studio
+                </label>
+                <input
+                  type="password"
+                  placeholder="Cole sua chave AIzaSy..."
+                  value={settings.apiKey || ''}
+                  onChange={(e) =>
+                    setSettings({ ...settings, apiKey: e.target.value })
+                  }
+                  onBlur={(e) =>
+                    saveGlobalSettings({ apiKey: e.target.value.trim() })
+                  }
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm ${inputBg}`}
+                />
               </div>
 
-              <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-3">
-                <h3 className="font-bold text-base">Chave Gemini API & Prompt Teológico Mestre</h3>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Chave API Google AI Studio</label>
-                  <input
-                    type="password"
-                    value={globalConfig.apiKey}
-                    onBlur={(e) => saveGlobalConfigToCloud({ apiKey: e.target.value })}
-                    onChange={(e) => setGlobalConfig({ ...globalConfig, apiKey: e.target.value })}
-                    placeholder="Cole sua chave AIzaSy..."
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Prompt Mestre (Regras da IA)</label>
-                  <textarea
-                    rows={8}
-                    value={globalConfig.systemPrompt}
-                    onBlur={(e) => saveGlobalConfigToCloud({ systemPrompt: e.target.value })}
-                    onChange={(e) => setGlobalConfig({ ...globalConfig, systemPrompt: e.target.value })}
-                    className="w-full p-3 text-xs font-mono rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Prompt Mestre (Regras da IA)
+                </label>
+                <textarea
+                  rows={8}
+                  value={settings.systemPrompt || DEFAULT_PROMPT}
+                  onChange={(e) =>
+                    setSettings({ ...settings, systemPrompt: e.target.value })
+                  }
+                  onBlur={(e) =>
+                    saveGlobalSettings({ systemPrompt: e.target.value })
+                  }
+                  className={`w-full p-3.5 rounded-xl border text-xs font-mono leading-relaxed ${inputBg}`}
+                />
               </div>
             </div>
-          )}
-        </main>
-      </div>
+          </div>
+        ) : (
+          <>
+            {/* ABA DEVOCIONAL */}
+            {activeTab === 'devocional' && (
+              <>
+                <section className={`p-5 rounded-2xl border ${cardBg} space-y-5`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      onClick={() => generateDevotional('Palavra do Dia')}
+                      disabled={loading}
+                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium shadow-sm transition ${primaryBtn} disabled:opacity-50`}
+                    >
+                      <Sparkles className="w-4 h-4 text-[#C5A059]" />
+                      Palavra do Dia
+                    </button>
 
-      <footer className="border-t border-[#D8CCB8]/70 dark:border-[#2E2924] bg-[#EFE6D5]/60 dark:bg-[#1C1917]/60 py-2 px-4 text-center text-[11px] text-[#6E5A44] dark:text-[#9A8B78] flex items-center justify-center gap-2 print:hidden">
-        <span>Veritas {APP_VERSION}</span>
-        <span>•</span>
-        <span className="inline-flex items-center gap-1">
-          <Cloud className={`w-3 h-3 ${cloudConnected ? 'text-emerald-600' : 'opacity-40'}`} />
-          {cloudConnected ? 'Nuvem Ativa' : 'Modo Local'}
-        </span>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="opacity-75">Bíblia:</span>
+                      <div className={`inline-flex rounded-lg p-1 border ${subCardBg}`}>
+                        {['NTLH', 'NVI'].map((ver) => (
+                          <button
+                            key={ver}
+                            onClick={() => setBibleVersion(ver)}
+                            className={`px-3 py-1 rounded-md font-bold transition ${
+                              bibleVersion === ver
+                                ? 'bg-[#4A3520] text-[#FAF6F0]'
+                                : 'opacity-70'
+                            }`}
+                          >
+                            {ver}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Temas Rápidos */}
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 mb-2.5">
+                      Temas Rápidos
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {QUICK_THEMES.map((theme) => (
+                        <button
+                          key={theme}
+                          onClick={() => generateDevotional(theme)}
+                          disabled={loading}
+                          className={`py-2 px-3 rounded-xl border text-xs font-medium transition hover:border-[#4A3520] ${subCardBg} disabled:opacity-50`}
+                        >
+                          {theme}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Tema Exclusivo */}
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider opacity-70 mb-2">
+                      Tema Exclusivo (1 Geração Livre por Dia)
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: Paciência no lar, Salmo 23, Vencer o desânimo..."
+                        value={customTheme}
+                        onChange={(e) => setCustomTheme(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customTheme.trim()) {
+                            generateDevotional(customTheme.trim());
+                          }
+                        }}
+                        className={`flex-1 px-4 py-2.5 rounded-xl border text-sm ${inputBg}`}
+                      />
+                      <button
+                        onClick={() =>
+                          customTheme.trim() &&
+                          generateDevotional(customTheme.trim())
+                        }
+                        disabled={loading || !customTheme.trim()}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-medium ${primaryBtn} disabled:opacity-50`}
+                      >
+                        Estudar
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Exibição do Estudo Devocional */}
+                <article className={`p-6 sm:p-8 rounded-2xl border ${cardBg} shadow-sm`}>
+                  {loading ? (
+                    <div className="py-16 text-center space-y-3">
+                      <Sparkles className="w-8 h-8 mx-auto text-[#C5A059] animate-pulse" />
+                      <p className="text-sm italic opacity-80">
+                        Preparando seu devocional na Palavra ({bibleVersion})...
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-6">
+                      <div className="border-b border-[#D8CBB8] dark:border-[#3A3026] pb-4">
+                        <p className="text-[11px] font-bold uppercase tracking-widest opacity-70">
+                          {devotional.theme} • {devotional.readTime}
+                        </p>
+                        <h2 className="font-serif text-2xl sm:text-3xl font-bold mt-1">
+                          {devotional.title}
+                        </h2>
+                      </div>
+
+                      <blockquote
+                        className={`p-5 rounded-xl border-l-4 border-[#C5A059] ${subCardBg} italic font-serif text-base sm:text-lg leading-relaxed`}
+                      >
+                        {devotional.verse} —{' '}
+                        <span className="not-italic font-semibold text-sm">
+                          {devotional.reference}
+                        </span>
+                      </blockquote>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C6239]">
+                          Contexto
+                        </h3>
+                        <p className="text-sm sm:text-base leading-relaxed opacity-90 whitespace-pre-line">
+                          {devotional.context}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C6239]">
+                          Aplicação Prática
+                        </h3>
+                        <p className="text-sm sm:text-base leading-relaxed opacity-90 whitespace-pre-line">
+                          {devotional.application}
+                        </p>
+                      </div>
+
+                      <div className={`p-5 rounded-xl border ${subCardBg} space-y-2`}>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#8C6239]">
+                          Oração do Dia
+                        </h3>
+                        <p className="text-sm sm:text-base italic leading-relaxed opacity-95">
+                          {devotional.prayer}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          onClick={handleShareWhatsApp}
+                          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium ${primaryBtn}`}
+                        >
+                          <Share2 className="w-4 h-4" />
+                          Compartilhar no WhatsApp
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              </>
+            )}
+
+            {/* ABA CONTRIBUA / PROJETO */}
+            {activeTab === 'projeto' && (
+              <div className="space-y-6">
+                <section className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    <img
+                      src="/logo-toctoc.PNG"
+                      alt="Logo TOC TOC da Alegria"
+                      className="w-24 h-24 rounded-2xl object-contain bg-white p-1.5 border border-[#E2D6C5] shadow-sm shrink-0"
+                    />
+                    <div className="space-y-2 text-center sm:text-left">
+                      <h2 className="font-serif text-2xl font-bold">
+                        Projeto TOC TOC da Alegria
+                      </h2>
+                      <p className="text-sm leading-relaxed opacity-85">
+                        O aplicativo <strong>Veritas</strong> apoia diretamente as
+                        ações sociais e evangelísticas do projeto{' '}
+                        <strong>TOC TOC da Alegria</strong>, levando esperança,
+                        sorrisos e a Palavra de Deus a hospitais, lares e famílias.
+                      </p>
+                    </div>
+                  </div>
+
+                  {settings.pixKey && (
+                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1`}>
+                      <p className="text-xs font-bold uppercase tracking-wider opacity-75">
+                        Apoie via PIX ({settings.pixName})
+                      </p>
+                      <p className="text-sm font-mono font-bold select-all">
+                        {settings.pixKey}
+                      </p>
+                    </div>
+                  )}
+
+                  {settings.billingActive && (
+                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1`}>
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#8C6239]">
+                        Assinatura Anual Veritas
+                      </p>
+                      <p className="text-sm">
+                        Acesso ilimitado por{' '}
+                        <strong>R$ {settings.annualPrice} / ano</strong>.
+                      </p>
+                    </div>
+                  )}
+                </section>
+
+                {/* Mural de Fotos */}
+                <section className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
+                  <div className="flex items-center gap-2">
+                    <ImageIcon className="w-5 h-5 text-[#C5A059]" />
+                    <h3 className="font-serif text-lg font-bold">
+                      Mural TOC TOC da Alegria
+                    </h3>
+                  </div>
+
+                  {photos.length === 0 ? (
+                    <p className="text-sm italic opacity-70">
+                      Em breve novas fotos das nossas visitas e ações sociais.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {photos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className={`rounded-xl overflow-hidden border ${subCardBg}`}
+                        >
+                          <img
+                            src={photo.imageUrl}
+                            alt={photo.caption}
+                            className="w-full h-48 object-cover"
+                          />
+                          <p className="p-3 text-xs font-medium">
+                            {photo.caption}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* ABA PERFIL E AJUSTES */}
+            {activeTab === 'perfil' && (
+              <section className={`p-6 rounded-2xl border ${cardBg} space-y-5`}>
+                <h2 className="font-serif text-xl font-bold">
+                  Perfil do Leitor
+                </h2>
+                <p className="text-sm opacity-80">
+                  Cadastre seu nome e e-mail para manter seu histórico sincronizado
+                  e receber novidades do Veritas.
+                </p>
+
+                <form onSubmit={handleRegisterUser} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Seu Nome
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Eduardo Novaes"
+                      value={userName}
+                      onChange={(e) => setUserName(e.target.value)}
+                      className={`w-full px-4 py-2.5 rounded-xl border text-sm ${inputBg}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Seu E-mail
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="seuemail@exemplo.com"
+                      value={userEmail}
+                      onChange={(e) => setUserEmail(e.target.value)}
+                      className={`w-full px-4 py-2.5 rounded-xl border text-sm ${inputBg}`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium ${primaryBtn}`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    {userRegistered ? 'Atualizar Cadastro' : 'Salvar Cadastro'}
+                  </button>
+                </form>
+              </section>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Rodapé com Versão e Status da Nuvem */}
+      <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CBB8] dark:border-[#3A3026]">
+        <div className="inline-flex items-center gap-2">
+          <span>Veritas v1.2.2</span>
+          <span>•</span>
+          {cloudConnected ? (
+            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+              <Cloud className="w-3.5 h-3.5" />
+              Nuvem Ativa
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+              <CloudOff className="w-3.5 h-3.5" />
+              Conectando...
+            </span>
+          )}
+        </div>
       </footer>
     </div>
   );
