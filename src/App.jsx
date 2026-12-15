@@ -16,11 +16,11 @@ import {
   Users,
   Image as ImageIcon,
   Share2,
-  Smile,
   HandHeart,
-  Music,
   Copy,
-  Check
+  Check,
+  Phone,
+  MessageCircle
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -96,6 +96,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [cloudConnected, setCloudConnected] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
+  const [prayingConfirmed, setPrayingConfirmed] = useState(false);
 
   // Configurações Globais na Nuvem
   const [settings, setSettings] = useState({
@@ -105,7 +106,8 @@ export default function App() {
     billingActive: false,
     annualPrice: '29,90',
     pixKey: '',
-    pixName: 'Projeto TOC TOC da Alegria'
+    pixName: 'Eduardo Rodrigues de Novaes — TOC TOC da Alegria',
+    volunteerPhone: ''
   });
 
   // Painel Mestre
@@ -350,6 +352,18 @@ export default function App() {
     setTimeout(() => setPixCopied(false), 3000);
   };
 
+  const handleOpenVolunteerWhatsApp = () => {
+    const digits = (settings.volunteerPhone || '').replace(/\D/g, '');
+    if (!digits) return;
+    const phoneWithCountry = digits.startsWith('55') ? digits : `55${digits}`;
+    const msg =
+      'Olá Eduardo! Conheci o projeto TOC TOC da Alegria pelo aplicativo Veritas e gostaria de saber como posso ser voluntário.';
+    window.open(
+      `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(msg)}`,
+      '_blank'
+    );
+  };
+
   const bgMain = darkMode
     ? 'bg-[#181512] text-[#F3ECE1]'
     : 'bg-[#F5EFE6] text-[#2C2219]';
@@ -565,14 +579,35 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Celular Voluntários & PIX */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      Celular / WhatsApp (Voluntários)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="(17) 99999-9999"
+                      value={settings.volunteerPhone || ''}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          volunteerPhone: e.target.value
+                        })
+                      }
+                      onBlur={(e) =>
+                        saveGlobalSettings({ volunteerPhone: e.target.value })
+                      }
+                      className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1">
                       Chave PIX (Contribuições)
                     </label>
                     <input
                       type="text"
-                      placeholder="CPF, E-mail ou Chave Aleatória"
+                      placeholder="CPF, E-mail ou Chave"
                       value={settings.pixKey || ''}
                       onChange={(e) =>
                         setSettings({ ...settings, pixKey: e.target.value })
@@ -890,157 +925,225 @@ export default function App() {
               </>
             )}
 
-            {/* ABA CONTRIBUA / PROJETO COMPLETA */}
+            {/* ABA CONTRIBUA / PROJETO (TEXTO OFICIAL + 3 FORMAS DE PARTICIPAR) */}
             {activeTab === 'projeto' && (
               <div className="space-y-6">
-                {/* Bloco Principal de Apresentação */}
-                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-6`}>
-                  <div className="flex flex-col sm:flex-row items-center gap-6">
+                {/* 1. Apresentação Oficial do Projeto */}
+                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-5`}>
+                  <div className="flex flex-col sm:flex-row items-center gap-5">
                     <img
                       src="/logo-toctoc.PNG"
                       alt="Logo TOC TOC da Alegria"
                       className="w-28 h-28 rounded-2xl object-contain bg-white p-2 border border-[#E2D6C5] shadow-md shrink-0"
                     />
-                    <div className="space-y-2.5 text-center sm:text-left">
+                    <div className="space-y-2 text-center sm:text-left">
                       <span className="inline-block text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[#C5A059]/20 text-[#8C6239] dark:text-[#C5A059]">
-                        Missão & Ação Social
+                        Conheça Nossa História
                       </span>
                       <h2 className="font-serif text-2xl sm:text-3xl font-bold">
                         Projeto TOC TOC da Alegria
                       </h2>
-                      <p className="text-sm sm:text-base leading-relaxed opacity-90">
-                        Quando batemos à porta de um quarto de hospital, de um
-                        lar de idosos ou de uma família em luta, não levamos
-                        apenas um sorriso — levamos{' '}
-                        <strong>presença, dignidade e esperança viva</strong>.
+                      <p className="text-xs sm:text-sm italic opacity-80">
+                        Idealizado por Eduardo Rodrigues de Novaes
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-3 text-sm sm:text-base leading-relaxed opacity-90 border-t border-[#D8CBB8] dark:border-[#3A3026] pt-5">
+                  <div className="space-y-3.5 text-sm sm:text-base leading-relaxed opacity-90 border-t border-[#D8CBB8] dark:border-[#3A3026] pt-5">
                     <p>
-                      Idealizado com amor por{' '}
-                      <strong>Eduardo Rodrigues de Novaes (Dr. da Alegria)</strong>
-                      , o <strong>TOC TOC da Alegria</strong> nasceu do desejo
-                      de transformar ambientes marcados pela dor, solidão e
-                      angústia em espaços de acolhimento, música, escuta
-                      sensível e fé cristã genuína.
+                      Meu nome é <strong>Eduardo Rodrigues de Novaes</strong> e
+                      sou idealizador do projeto{' '}
+                      <strong>TOC TOC da Alegria</strong>.
                     </p>
                     <p>
-                      Cada estudo que você lê no aplicativo{' '}
-                      <strong>Veritas</strong> fortalece essa corrente do bem:
-                      100% do propósito deste projeto é manter viva a obra de
-                      amor ao próximo, alcançando corações dentro e fora das
-                      telas.
+                      O projeto nasceu do desejo de compartilhar o amor de Deus
+                      com crianças através da alegria, da contação de histórias
+                      e do evangelismo criativo.
+                    </p>
+                    <p>
+                      Durante um período da minha vida morei em{' '}
+                      <strong>Campos do Jordão</strong>, onde fui membro da
+                      igreja da cidade e anfitrião de célula em minha casa.
+                      Atualmente moro em <strong>Olímpia</strong>, onde sirvo
+                      como líder do ministério infantil da igreja da qual faço
+                      parte e também ministro treinamentos de evangelismo com
+                      ênfase no trabalho com crianças.
+                    </p>
+                    <p>
+                      Ao longo dos anos, tive a oportunidade de atuar em{' '}
+                      <strong>
+                        creches, hospitais, igrejas, abrigos e ações
+                        evangelísticas
+                      </strong>
+                      , utilizando histórias como ferramenta para comunicar
+                      princípios bíblicos de maneira simples e acessível.
+                    </p>
+                    <p>
+                      Foi nesse contato direto com as crianças que nasceram as
+                      histórias que compõem esta obra. Muitas delas foram
+                      contadas, ajustadas e aperfeiçoadas a partir das reações,
+                      dúvidas e experiências vividas pelas próprias crianças.
+                    </p>
+                    <p>
+                      O propósito do <strong>TOC TOC da Alegria</strong> é
+                      oferecer recursos que ajudem crianças a compreenderem
+                      valores cristãos através de situações próximas da sua
+                      realidade, fortalecendo sua fé, seu desenvolvimento
+                      emocional e seu relacionamento com Deus.
                     </p>
                   </div>
 
-                  {/* 3 Pilares de Atuação */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
-                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
-                        <Smile className="w-4 h-4" />
-                        Visitas & Humanização
-                      </div>
-                      <p className="text-xs leading-relaxed opacity-85">
-                        Acolhimento lúdico e afetuoso em hospitais, casas de
-                        repouso e comunidades carentes, levando leveza para
-                        pacientes, acompanhantes e equipes de saúde.
-                      </p>
-                    </div>
-
-                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
-                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
-                        <Music className="w-4 h-4" />
-                        Música & Escuta Ativa
-                      </div>
-                      <p className="text-xs leading-relaxed opacity-85">
-                        Canções, histórias e momentos de atenção individual que
-                        resgatam a autoestima e confortam quem enfrenta dias
-                        difíceis.
-                      </p>
-                    </div>
-
-                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
-                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
-                        <HandHeart className="w-4 h-4" />
-                        Fé & Ação Prática
-                      </div>
-                      <p className="text-xs leading-relaxed opacity-85">
-                        Oração, entrega de literatura bíblica e apoio direto a
-                        famílias em situação de vulnerabilidade social.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Versículo Base */}
                   <blockquote
                     className={`p-4 rounded-xl border-l-4 border-[#C5A059] ${subCardBg} italic font-serif text-sm sm:text-base`}
                   >
-                    “O coração alegre é bom remédio, mas o espírito abatido faz
-                    secar os ossos.” —{' '}
-                    <span className="not-italic font-semibold text-xs">
-                      Provérbios 17:22
-                    </span>
+                    “Acredito que toda criança merece ouvir histórias que
+                    inspirem esperança, transmitam amor e apontem para os
+                    ensinamentos de Cristo.”
                   </blockquote>
                 </section>
 
-                {/* Bloco de Contribuição & Apoio */}
-                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-4`}>
-                  <div className="flex items-center gap-2">
-                    <Heart className="w-5 h-5 text-[#C5A059]" />
-                    <h3 className="font-serif text-xl font-bold">
-                      Como Você Pode Fazer Parte
+                {/* 2. As 3 Formas de Participar e Apoiar */}
+                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-5`}>
+                  <div>
+                    <h3 className="font-serif text-xl sm:text-2xl font-bold">
+                      3 Formas de Caminhar Conosco
                     </h3>
+                    <p className="text-xs sm:text-sm opacity-80 mt-1">
+                      Escolha como você deseja abençoar o projeto TOC TOC da
+                      Alegria e alcançar mais crianças:
+                    </p>
                   </div>
 
-                  <p className="text-sm leading-relaxed opacity-90">
-                    Sua parceria ajuda a custear materiais lúdicos,
-                    instrumentos, deslocamentos para visitas, exemplares
-                    bíblicos e assistência direta às famílias atendidas pelo{' '}
-                    <strong>TOC TOC da Alegria</strong>.
-                  </p>
-
-                  {settings.pixKey ? (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Forma 1: Orando */}
                     <div
-                      className={`p-5 rounded-xl border ${subCardBg} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+                      className={`p-5 rounded-2xl border ${subCardBg} flex flex-col justify-between space-y-4`}
                     >
-                      <div className="space-y-1">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#8C6239] dark:text-[#C5A059]">
-                          Oferta Voluntária via PIX
-                        </p>
-                        <p className="text-xs opacity-75">
-                          Favorecido: <strong>{settings.pixName}</strong>
-                        </p>
-                        <p className="text-sm sm:text-base font-mono font-bold select-all pt-1">
-                          {settings.pixKey}
+                      <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C6239] dark:text-[#C5A059]">
+                          <HandHeart className="w-4 h-4" />
+                          1. Orando
+                        </span>
+                        <h4 className="font-serif font-bold text-base">
+                          Interceda pelo Projeto
+                        </h4>
+                        <p className="text-xs leading-relaxed opacity-85">
+                          Ore pelas visitas em creches, hospitais e abrigos,
+                          pelas crianças alcançadas e pela equipe que leva a
+                          Palavra com alegria.
                         </p>
                       </div>
                       <button
-                        onClick={handleCopyPix}
-                        className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium shrink-0 ${primaryBtn}`}
+                        onClick={() => setPrayingConfirmed(true)}
+                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 transition ${
+                          prayingConfirmed
+                            ? 'bg-emerald-800 text-white'
+                            : primaryBtn
+                        }`}
                       >
-                        {pixCopied ? (
-                          <>
-                            <Check className="w-4 h-4 text-emerald-400" />
-                            Chave Copiada!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-4 h-4" />
-                            Copiar Chave PIX
-                          </>
-                        )}
+                        <CheckCircle2 className="w-4 h-4" />
+                        {prayingConfirmed
+                          ? 'Amém! Obrigado por orar'
+                          : 'Vou orar pelo projeto'}
                       </button>
                     </div>
-                  ) : (
-                    <div className={`p-4 rounded-xl border ${subCardBg} text-xs opacity-80`}>
-                      Em breve a chave PIX oficial para contribuições estará
-                      disponível aqui. Compartilhe o aplicativo{' '}
-                      <strong>Veritas</strong> com amigos e familiares para
-                      multiplicar essa mensagem!
+
+                    {/* Forma 2: Voluntário (com Celular/WhatsApp) */}
+                    <div
+                      className={`p-5 rounded-2xl border ${subCardBg} flex flex-col justify-between space-y-4`}
+                    >
+                      <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C6239] dark:text-[#C5A059]">
+                          <Users className="w-4 h-4" />
+                          2. Voluntário
+                        </span>
+                        <h4 className="font-serif font-bold text-base">
+                          Sirva com Seus Dons
+                        </h4>
+                        <p className="text-xs leading-relaxed opacity-85">
+                          Participe das ações evangelísticas, contação de
+                          histórias e visitas presenciais. Fale diretamente
+                          comigo pelo celular:
+                        </p>
+                        {settings.volunteerPhone ? (
+                          <p className="text-xs font-bold flex items-center gap-1.5 pt-1">
+                            <Phone className="w-3.5 h-3.5 text-[#8C6239]" />
+                            {settings.volunteerPhone}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] italic opacity-70">
+                            (Configure seu celular no Painel Mestre)
+                          </p>
+                        )}
+                      </div>
+
+                      {settings.volunteerPhone ? (
+                        <button
+                          onClick={handleOpenVolunteerWhatsApp}
+                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          Chamar no WhatsApp
+                        </button>
+                      ) : (
+                        <div className="text-center text-[11px] py-2 rounded-xl border border-dashed opacity-70">
+                          WhatsApp em breve
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    {/* Forma 3: Contribuindo */}
+                    <div
+                      className={`p-5 rounded-2xl border ${subCardBg} flex flex-col justify-between space-y-4`}
+                    >
+                      <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C6239] dark:text-[#C5A059]">
+                          <Heart className="w-4 h-4" />
+                          3. Contribuindo
+                        </span>
+                        <h4 className="font-serif font-bold text-base">
+                          Apoie Financeiramente
+                        </h4>
+                        <p className="text-xs leading-relaxed opacity-85">
+                          Sua oferta ajuda a produzir materiais, livros,
+                          recursos lúdicos e ações sociais para as crianças.
+                        </p>
+                        {settings.pixKey && (
+                          <div className="pt-1 space-y-0.5">
+                            <p className="text-[10px] uppercase font-bold opacity-70">
+                              Chave PIX:
+                            </p>
+                            <p className="text-xs font-mono font-bold break-all select-all">
+                              {settings.pixKey}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {settings.pixKey ? (
+                        <button
+                          onClick={handleCopyPix}
+                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
+                        >
+                          {pixCopied ? (
+                            <>
+                              <Check className="w-4 h-4 text-emerald-400" />
+                              Chave PIX Copiada!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-4 h-4" />
+                              Copiar Chave PIX
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="text-center text-[11px] py-2 rounded-xl border border-dashed opacity-70">
+                          Chave PIX em breve
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
                   {settings.billingActive && (
                     <div className={`p-4 rounded-xl border ${subCardBg} space-y-1`}>
@@ -1048,15 +1151,14 @@ export default function App() {
                         Assinatura Mantenedora Veritas
                       </p>
                       <p className="text-sm">
-                        Acesso completo ao aplicativo e apoio contínuo ao
-                        projeto por{' '}
-                        <strong>R$ {settings.annualPrice} / ano</strong>.
+                        Você também apoia o projeto mantendo sua assinatura
+                        anual por <strong>R$ {settings.annualPrice} / ano</strong>.
                       </p>
                     </div>
                   )}
                 </section>
 
-                {/* Mural de Fotos */}
+                {/* 3. Mural de Fotos */}
                 <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-4`}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1066,15 +1168,14 @@ export default function App() {
                       </h3>
                     </div>
                     <span className="text-xs opacity-70">
-                      Registros das nossas missões
+                      Registros das nossas ações
                     </span>
                   </div>
 
                   {photos.length === 0 ? (
                     <p className="text-sm italic opacity-75">
                       Em breve publicaremos aqui fotos das nossas visitas,
-                      sorrisos e ações sociais. (Você já pode subir fotos pelo
-                      Painel Mestre!)
+                      contação de histórias e ações evangelísticas.
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1154,7 +1255,7 @@ export default function App() {
       {/* Rodapé com Versão e Status da Nuvem */}
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CBB8] dark:border-[#3A3026]">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.2.3</span>
+          <span>Veritas v1.2.4</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
