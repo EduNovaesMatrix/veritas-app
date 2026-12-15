@@ -20,7 +20,9 @@ import {
   Copy,
   Check,
   Phone,
-  MessageCircle
+  MessageCircle,
+  Instagram,
+  ExternalLink
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -98,16 +100,17 @@ export default function App() {
   const [pixCopied, setPixCopied] = useState(false);
   const [prayingConfirmed, setPrayingConfirmed] = useState(false);
 
-  // Configurações Globais na Nuvem
+  // Configurações Globais na Nuvem (com seus dados oficiais já preenchidos)
   const [settings, setSettings] = useState({
     apiKey: '',
     masterPassword: '1234',
     systemPrompt: DEFAULT_PROMPT,
     billingActive: false,
     annualPrice: '29,90',
-    pixKey: '',
+    pixKey: 'toctocdaalegria@gmail.com',
     pixName: 'Eduardo Rodrigues de Novaes — TOC TOC da Alegria',
-    volunteerPhone: ''
+    volunteerPhone: '(11) 99292-7033',
+    instagramHandle: '@toctocdaalegria'
   });
 
   // Painel Mestre
@@ -132,7 +135,14 @@ export default function App() {
       (snapshot) => {
         setCloudConnected(true);
         if (snapshot.exists()) {
-          setSettings((prev) => ({ ...prev, ...snapshot.data() }));
+          const data = snapshot.data();
+          setSettings((prev) => ({
+            ...prev,
+            ...data,
+            pixKey: data.pixKey || 'toctocdaalegria@gmail.com',
+            volunteerPhone: data.volunteerPhone || '(11) 99292-7033',
+            instagramHandle: data.instagramHandle || '@toctocdaalegria'
+          }));
         }
       },
       (error) => {
@@ -346,15 +356,15 @@ export default function App() {
   };
 
   const handleCopyPix = () => {
-    if (!settings.pixKey) return;
-    navigator.clipboard.writeText(settings.pixKey);
+    const keyToCopy = settings.pixKey || 'toctocdaalegria@gmail.com';
+    navigator.clipboard.writeText(keyToCopy);
     setPixCopied(true);
     setTimeout(() => setPixCopied(false), 3000);
   };
 
   const handleOpenVolunteerWhatsApp = () => {
-    const digits = (settings.volunteerPhone || '').replace(/\D/g, '');
-    if (!digits) return;
+    const rawPhone = settings.volunteerPhone || '11992927033';
+    const digits = rawPhone.replace(/\D/g, '');
     const phoneWithCountry = digits.startsWith('55') ? digits : `55${digits}`;
     const msg =
       'Olá Eduardo! Conheci o projeto TOC TOC da Alegria pelo aplicativo Veritas e gostaria de saber como posso ser voluntário.';
@@ -363,6 +373,10 @@ export default function App() {
       '_blank'
     );
   };
+
+  const instagramClean = (settings.instagramHandle || '@toctocdaalegria')
+    .replace('@', '')
+    .trim();
 
   const bgMain = darkMode
     ? 'bg-[#181512] text-[#F3ECE1]'
@@ -579,7 +593,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Celular Voluntários & PIX */}
+                {/* Celular Voluntários, PIX & Instagram */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-semibold mb-1">
@@ -587,7 +601,6 @@ export default function App() {
                     </label>
                     <input
                       type="text"
-                      placeholder="(17) 99999-9999"
                       value={settings.volunteerPhone || ''}
                       onChange={(e) =>
                         setSettings({
@@ -607,7 +620,6 @@ export default function App() {
                     </label>
                     <input
                       type="text"
-                      placeholder="CPF, E-mail ou Chave"
                       value={settings.pixKey || ''}
                       onChange={(e) =>
                         setSettings({ ...settings, pixKey: e.target.value })
@@ -620,16 +632,19 @@ export default function App() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1">
-                      Favorecido PIX
+                      Instagram do Projeto
                     </label>
                     <input
                       type="text"
-                      value={settings.pixName || ''}
+                      value={settings.instagramHandle || ''}
                       onChange={(e) =>
-                        setSettings({ ...settings, pixName: e.target.value })
+                        setSettings({
+                          ...settings,
+                          instagramHandle: e.target.value
+                        })
                       }
                       onBlur={(e) =>
-                        saveGlobalSettings({ pixName: e.target.value })
+                        saveGlobalSettings({ instagramHandle: e.target.value })
                       }
                       className={`w-full px-3.5 py-2 rounded-xl border ${inputBg}`}
                     />
@@ -925,28 +940,41 @@ export default function App() {
               </>
             )}
 
-            {/* ABA CONTRIBUA / PROJETO (TEXTO OFICIAL + 3 FORMAS DE PARTICIPAR) */}
+            {/* ABA CONTRIBUA / PROJETO */}
             {activeTab === 'projeto' && (
               <div className="space-y-6">
                 {/* 1. Apresentação Oficial do Projeto */}
                 <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-5`}>
-                  <div className="flex flex-col sm:flex-row items-center gap-5">
-                    <img
-                      src="/logo-toctoc.PNG"
-                      alt="Logo TOC TOC da Alegria"
-                      className="w-28 h-28 rounded-2xl object-contain bg-white p-2 border border-[#E2D6C5] shadow-md shrink-0"
-                    />
-                    <div className="space-y-2 text-center sm:text-left">
-                      <span className="inline-block text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[#C5A059]/20 text-[#8C6239] dark:text-[#C5A059]">
-                        Conheça Nossa História
-                      </span>
-                      <h2 className="font-serif text-2xl sm:text-3xl font-bold">
-                        Projeto TOC TOC da Alegria
-                      </h2>
-                      <p className="text-xs sm:text-sm italic opacity-80">
-                        Idealizado por Eduardo Rodrigues de Novaes
-                      </p>
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-5">
+                    <div className="flex flex-col sm:flex-row items-center gap-5">
+                      <img
+                        src="/logo-toctoc.PNG"
+                        alt="Logo TOC TOC da Alegria"
+                        className="w-28 h-28 rounded-2xl object-contain bg-white p-2 border border-[#E2D6C5] shadow-md shrink-0"
+                      />
+                      <div className="space-y-2 text-center sm:text-left">
+                        <span className="inline-block text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[#C5A059]/20 text-[#8C6239] dark:text-[#C5A059]">
+                          Conheça Nossa História
+                        </span>
+                        <h2 className="font-serif text-2xl sm:text-3xl font-bold">
+                          Projeto TOC TOC da Alegria
+                        </h2>
+                        <p className="text-xs sm:text-sm italic opacity-80">
+                          Idealizado por Eduardo Rodrigues de Novaes
+                        </p>
+                      </div>
                     </div>
+
+                    <a
+                      href={`https://instagram.com/${instagramClean}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium border ${subCardBg} hover:border-[#4A3520] transition shrink-0`}
+                    >
+                      <Instagram className="w-4 h-4 text-[#8C6239]" />
+                      <span>{settings.instagramHandle || '@toctocdaalegria'}</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                    </a>
                   </div>
 
                   <div className="space-y-3.5 text-sm sm:text-base leading-relaxed opacity-90 border-t border-[#D8CBB8] dark:border-[#3A3026] pt-5">
@@ -1065,31 +1093,19 @@ export default function App() {
                           histórias e visitas presenciais. Fale diretamente
                           comigo pelo celular:
                         </p>
-                        {settings.volunteerPhone ? (
-                          <p className="text-xs font-bold flex items-center gap-1.5 pt-1">
-                            <Phone className="w-3.5 h-3.5 text-[#8C6239]" />
-                            {settings.volunteerPhone}
-                          </p>
-                        ) : (
-                          <p className="text-[11px] italic opacity-70">
-                            (Configure seu celular no Painel Mestre)
-                          </p>
-                        )}
+                        <p className="text-xs font-bold flex items-center gap-1.5 pt-1">
+                          <Phone className="w-3.5 h-3.5 text-[#8C6239]" />
+                          {settings.volunteerPhone || '(11) 99292-7033'}
+                        </p>
                       </div>
 
-                      {settings.volunteerPhone ? (
-                        <button
-                          onClick={handleOpenVolunteerWhatsApp}
-                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          Chamar no WhatsApp
-                        </button>
-                      ) : (
-                        <div className="text-center text-[11px] py-2 rounded-xl border border-dashed opacity-70">
-                          WhatsApp em breve
-                        </div>
-                      )}
+                      <button
+                        onClick={handleOpenVolunteerWhatsApp}
+                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                        Chamar no WhatsApp
+                      </button>
                     </div>
 
                     {/* Forma 3: Contribuindo */}
@@ -1108,40 +1124,32 @@ export default function App() {
                           Sua oferta ajuda a produzir materiais, livros,
                           recursos lúdicos e ações sociais para as crianças.
                         </p>
-                        {settings.pixKey && (
-                          <div className="pt-1 space-y-0.5">
-                            <p className="text-[10px] uppercase font-bold opacity-70">
-                              Chave PIX:
-                            </p>
-                            <p className="text-xs font-mono font-bold break-all select-all">
-                              {settings.pixKey}
-                            </p>
-                          </div>
-                        )}
+                        <div className="pt-1 space-y-0.5">
+                          <p className="text-[10px] uppercase font-bold opacity-70">
+                            Chave PIX (E-mail):
+                          </p>
+                          <p className="text-xs font-mono font-bold break-all select-all">
+                            {settings.pixKey || 'toctocdaalegria@gmail.com'}
+                          </p>
+                        </div>
                       </div>
 
-                      {settings.pixKey ? (
-                        <button
-                          onClick={handleCopyPix}
-                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
-                        >
-                          {pixCopied ? (
-                            <>
-                              <Check className="w-4 h-4 text-emerald-400" />
-                              Chave PIX Copiada!
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-4 h-4" />
-                              Copiar Chave PIX
-                            </>
-                          )}
-                        </button>
-                      ) : (
-                        <div className="text-center text-[11px] py-2 rounded-xl border border-dashed opacity-70">
-                          Chave PIX em breve
-                        </div>
-                      )}
+                      <button
+                        onClick={handleCopyPix}
+                        className={`w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 ${primaryBtn}`}
+                      >
+                        {pixCopied ? (
+                          <>
+                            <Check className="w-4 h-4 text-emerald-400" />
+                            Chave PIX Copiada!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            Copiar Chave PIX
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
 
@@ -1167,9 +1175,14 @@ export default function App() {
                         Mural TOC TOC da Alegria
                       </h3>
                     </div>
-                    <span className="text-xs opacity-70">
-                      Registros das nossas ações
-                    </span>
+                    <a
+                      href={`https://instagram.com/${instagramClean}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-medium text-[#8C6239] hover:underline"
+                    >
+                      Siga {settings.instagramHandle || '@toctocdaalegria'}
+                    </a>
                   </div>
 
                   {photos.length === 0 ? (
@@ -1255,7 +1268,7 @@ export default function App() {
       {/* Rodapé com Versão e Status da Nuvem */}
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CBB8] dark:border-[#3A3026]">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.2.4</span>
+          <span>Veritas v1.2.5</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
