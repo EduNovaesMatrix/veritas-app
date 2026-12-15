@@ -21,7 +21,7 @@ import {
   Check,
   Phone,
   MessageCircle,
-  Instagram,
+  Camera,
   ExternalLink
 } from 'lucide-react';
 import { db } from './firebase';
@@ -971,7 +971,7 @@ export default function App() {
                       rel="noopener noreferrer"
                       className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium border ${subCardBg} hover:border-[#4A3520] transition shrink-0`}
                     >
-                      <Instagram className="w-4 h-4 text-[#8C6239]" />
+                      <Camera className="w-4 h-4 text-[#8C6239]" />
                       <span>{settings.instagramHandle || '@toctocdaalegria'}</span>
                       <ExternalLink className="w-3.5 h-3.5 opacity-60" />
                     </a>
@@ -1268,7 +1268,7 @@ export default function App() {
       {/* Rodapé com Versão e Status da Nuvem */}
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CBB8] dark:border-[#3A3026]">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.2.5</span>
+          <span>Veritas v1.2.6</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
