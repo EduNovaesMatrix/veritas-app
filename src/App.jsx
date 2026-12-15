@@ -15,7 +15,12 @@ import {
   LogOut,
   Users,
   Image as ImageIcon,
-  Share2
+  Share2,
+  Smile,
+  HandHeart,
+  Music,
+  Copy,
+  Check
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -90,6 +95,7 @@ export default function App() {
   const [devotional, setDevotional] = useState(INITIAL_DEVOTIONAL);
   const [loading, setLoading] = useState(false);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [pixCopied, setPixCopied] = useState(false);
 
   // Configurações Globais na Nuvem
   const [settings, setSettings] = useState({
@@ -269,7 +275,7 @@ export default function App() {
     }
   };
 
-  // Upload de Foto no Mural (convertida para Base64 otimizado)
+  // Upload de Foto no Mural
   const handleAddPhoto = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -335,6 +341,13 @@ export default function App() {
   const handleShareWhatsApp = () => {
     const text = `*${devotional.title}*\n\n${devotional.verse} — _${devotional.reference}_\n\n*Aplicação:*\n${devotional.application}\n\n*Oração:*\n${devotional.prayer}\n\n_Enviado pelo App Veritas_`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  const handleCopyPix = () => {
+    if (!settings.pixKey) return;
+    navigator.clipboard.writeText(settings.pixKey);
+    setPixCopied(true);
+    setTimeout(() => setPixCopied(false), 3000);
   };
 
   const bgMain = darkMode
@@ -877,47 +890,166 @@ export default function App() {
               </>
             )}
 
-            {/* ABA CONTRIBUA / PROJETO */}
+            {/* ABA CONTRIBUA / PROJETO COMPLETA */}
             {activeTab === 'projeto' && (
               <div className="space-y-6">
-                <section className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
-                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                {/* Bloco Principal de Apresentação */}
+                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-6`}>
+                  <div className="flex flex-col sm:flex-row items-center gap-6">
                     <img
                       src="/logo-toctoc.PNG"
                       alt="Logo TOC TOC da Alegria"
-                      className="w-24 h-24 rounded-2xl object-contain bg-white p-1.5 border border-[#E2D6C5] shadow-sm shrink-0"
+                      className="w-28 h-28 rounded-2xl object-contain bg-white p-2 border border-[#E2D6C5] shadow-md shrink-0"
                     />
-                    <div className="space-y-2 text-center sm:text-left">
-                      <h2 className="font-serif text-2xl font-bold">
+                    <div className="space-y-2.5 text-center sm:text-left">
+                      <span className="inline-block text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[#C5A059]/20 text-[#8C6239] dark:text-[#C5A059]">
+                        Missão & Ação Social
+                      </span>
+                      <h2 className="font-serif text-2xl sm:text-3xl font-bold">
                         Projeto TOC TOC da Alegria
                       </h2>
-                      <p className="text-sm leading-relaxed opacity-85">
-                        O aplicativo <strong>Veritas</strong> apoia diretamente as
-                        ações sociais e evangelísticas do projeto{' '}
-                        <strong>TOC TOC da Alegria</strong>, levando esperança,
-                        sorrisos e a Palavra de Deus a hospitais, lares e famílias.
+                      <p className="text-sm sm:text-base leading-relaxed opacity-90">
+                        Quando batemos à porta de um quarto de hospital, de um
+                        lar de idosos ou de uma família em luta, não levamos
+                        apenas um sorriso — levamos{' '}
+                        <strong>presença, dignidade e esperança viva</strong>.
                       </p>
                     </div>
                   </div>
 
-                  {settings.pixKey && (
-                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1`}>
-                      <p className="text-xs font-bold uppercase tracking-wider opacity-75">
-                        Apoie via PIX ({settings.pixName})
+                  <div className="space-y-3 text-sm sm:text-base leading-relaxed opacity-90 border-t border-[#D8CBB8] dark:border-[#3A3026] pt-5">
+                    <p>
+                      Idealizado com amor por{' '}
+                      <strong>Eduardo Rodrigues de Novaes (Dr. da Alegria)</strong>
+                      , o <strong>TOC TOC da Alegria</strong> nasceu do desejo
+                      de transformar ambientes marcados pela dor, solidão e
+                      angústia em espaços de acolhimento, música, escuta
+                      sensível e fé cristã genuína.
+                    </p>
+                    <p>
+                      Cada estudo que você lê no aplicativo{' '}
+                      <strong>Veritas</strong> fortalece essa corrente do bem:
+                      100% do propósito deste projeto é manter viva a obra de
+                      amor ao próximo, alcançando corações dentro e fora das
+                      telas.
+                    </p>
+                  </div>
+
+                  {/* 3 Pilares de Atuação */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
+                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
+                        <Smile className="w-4 h-4" />
+                        Visitas & Humanização
+                      </div>
+                      <p className="text-xs leading-relaxed opacity-85">
+                        Acolhimento lúdico e afetuoso em hospitais, casas de
+                        repouso e comunidades carentes, levando leveza para
+                        pacientes, acompanhantes e equipes de saúde.
                       </p>
-                      <p className="text-sm font-mono font-bold select-all">
-                        {settings.pixKey}
+                    </div>
+
+                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
+                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
+                        <Music className="w-4 h-4" />
+                        Música & Escuta Ativa
+                      </div>
+                      <p className="text-xs leading-relaxed opacity-85">
+                        Canções, histórias e momentos de atenção individual que
+                        resgatam a autoestima e confortam quem enfrenta dias
+                        difíceis.
                       </p>
+                    </div>
+
+                    <div className={`p-4 rounded-xl border ${subCardBg} space-y-1.5`}>
+                      <div className="flex items-center gap-2 text-[#8C6239] dark:text-[#C5A059] font-bold text-xs uppercase tracking-wider">
+                        <HandHeart className="w-4 h-4" />
+                        Fé & Ação Prática
+                      </div>
+                      <p className="text-xs leading-relaxed opacity-85">
+                        Oração, entrega de literatura bíblica e apoio direto a
+                        famílias em situação de vulnerabilidade social.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Versículo Base */}
+                  <blockquote
+                    className={`p-4 rounded-xl border-l-4 border-[#C5A059] ${subCardBg} italic font-serif text-sm sm:text-base`}
+                  >
+                    “O coração alegre é bom remédio, mas o espírito abatido faz
+                    secar os ossos.” —{' '}
+                    <span className="not-italic font-semibold text-xs">
+                      Provérbios 17:22
+                    </span>
+                  </blockquote>
+                </section>
+
+                {/* Bloco de Contribuição & Apoio */}
+                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-4`}>
+                  <div className="flex items-center gap-2">
+                    <Heart className="w-5 h-5 text-[#C5A059]" />
+                    <h3 className="font-serif text-xl font-bold">
+                      Como Você Pode Fazer Parte
+                    </h3>
+                  </div>
+
+                  <p className="text-sm leading-relaxed opacity-90">
+                    Sua parceria ajuda a custear materiais lúdicos,
+                    instrumentos, deslocamentos para visitas, exemplares
+                    bíblicos e assistência direta às famílias atendidas pelo{' '}
+                    <strong>TOC TOC da Alegria</strong>.
+                  </p>
+
+                  {settings.pixKey ? (
+                    <div
+                      className={`p-5 rounded-xl border ${subCardBg} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+                    >
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#8C6239] dark:text-[#C5A059]">
+                          Oferta Voluntária via PIX
+                        </p>
+                        <p className="text-xs opacity-75">
+                          Favorecido: <strong>{settings.pixName}</strong>
+                        </p>
+                        <p className="text-sm sm:text-base font-mono font-bold select-all pt-1">
+                          {settings.pixKey}
+                        </p>
+                      </div>
+                      <button
+                        onClick={handleCopyPix}
+                        className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium shrink-0 ${primaryBtn}`}
+                      >
+                        {pixCopied ? (
+                          <>
+                            <Check className="w-4 h-4 text-emerald-400" />
+                            Chave Copiada!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            Copiar Chave PIX
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className={`p-4 rounded-xl border ${subCardBg} text-xs opacity-80`}>
+                      Em breve a chave PIX oficial para contribuições estará
+                      disponível aqui. Compartilhe o aplicativo{' '}
+                      <strong>Veritas</strong> com amigos e familiares para
+                      multiplicar essa mensagem!
                     </div>
                   )}
 
                   {settings.billingActive && (
                     <div className={`p-4 rounded-xl border ${subCardBg} space-y-1`}>
                       <p className="text-xs font-bold uppercase tracking-wider text-[#8C6239]">
-                        Assinatura Anual Veritas
+                        Assinatura Mantenedora Veritas
                       </p>
                       <p className="text-sm">
-                        Acesso ilimitado por{' '}
+                        Acesso completo ao aplicativo e apoio contínuo ao
+                        projeto por{' '}
                         <strong>R$ {settings.annualPrice} / ano</strong>.
                       </p>
                     </div>
@@ -925,17 +1057,24 @@ export default function App() {
                 </section>
 
                 {/* Mural de Fotos */}
-                <section className={`p-6 rounded-2xl border ${cardBg} space-y-4`}>
-                  <div className="flex items-center gap-2">
-                    <ImageIcon className="w-5 h-5 text-[#C5A059]" />
-                    <h3 className="font-serif text-lg font-bold">
-                      Mural TOC TOC da Alegria
-                    </h3>
+                <section className={`p-6 sm:p-8 rounded-2xl border ${cardBg} space-y-4`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <ImageIcon className="w-5 h-5 text-[#C5A059]" />
+                      <h3 className="font-serif text-xl font-bold">
+                        Mural TOC TOC da Alegria
+                      </h3>
+                    </div>
+                    <span className="text-xs opacity-70">
+                      Registros das nossas missões
+                    </span>
                   </div>
 
                   {photos.length === 0 ? (
-                    <p className="text-sm italic opacity-70">
-                      Em breve novas fotos das nossas visitas e ações sociais.
+                    <p className="text-sm italic opacity-75">
+                      Em breve publicaremos aqui fotos das nossas visitas,
+                      sorrisos e ações sociais. (Você já pode subir fotos pelo
+                      Painel Mestre!)
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -947,7 +1086,7 @@ export default function App() {
                           <img
                             src={photo.imageUrl}
                             alt={photo.caption}
-                            className="w-full h-48 object-cover"
+                            className="w-full h-52 object-cover"
                           />
                           <p className="p-3 text-xs font-medium">
                             {photo.caption}
@@ -1015,7 +1154,7 @@ export default function App() {
       {/* Rodapé com Versão e Status da Nuvem */}
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CBB8] dark:border-[#3A3026]">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.2.2</span>
+          <span>Veritas v1.2.3</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
