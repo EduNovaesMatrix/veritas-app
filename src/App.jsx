@@ -38,10 +38,14 @@ const TEMAS_RAPIDOS = [
   'Filhos', 'Ansiedade', 'Perdão', 'Sabedoria'
 ];
 
+const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
+
+Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: “O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram” (Mateus 25:40).`;
+
 const PROJETO_NA_INTEGRA = `Projeto Toc Toc da Alegria
 
 Responsáveis:
-Eduardo R. de Novaes – Membro da Igreja Ceifa de Severínia
+Eduardo R. de Novaes
 Nome artístico “Palhaço Dudu”
 
 Tipo de projeto
@@ -136,6 +140,11 @@ export default function App() {
   const [brasaoImg, setBrasaoImg] = useState(() => localStorage.getItem('veritas_brasao') || '/brasao-leao.png');
   const [toctocLogoImg, setToctocLogoImg] = useState(() => localStorage.getItem('veritas_toctoc_logo') || '/logo-toctoc.PNG');
   const [bibleVersion, setBibleVersion] = useState(() => localStorage.getItem('veritas_bible_version') || 'NTLH');
+
+  const [projectTitle, setProjectTitle] = useState(() => localStorage.getItem('veritas_proj_title') || 'Projeto TOC TOC da Alegria');
+  const [projectSubtitle, setProjectSubtitle] = useState(() => localStorage.getItem('veritas_proj_subtitle') || 'Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”)');
+  const [projectSummary, setProjectSummary] = useState(() => localStorage.getItem('veritas_proj_summary') || DEFAULT_PROJETO_RESUMO);
+  const [projectFullText, setProjectFullText] = useState(() => localStorage.getItem('veritas_proj_full') || PROJETO_NA_INTEGRA);
 
   const [userProfile, setUserProfile] = useState(() => {
     const saved = localStorage.getItem('veritas_user');
@@ -255,6 +264,12 @@ export default function App() {
           if (data.billingEnabled !== undefined) setBillingEnabled(data.billingEnabled);
           if (data.annualPrice !== undefined) setAnnualPrice(data.annualPrice);
           if (data.masterPin !== undefined) setMasterPin(data.masterPin);
+          if (data.brasaoImg) setBrasaoImg(data.brasaoImg);
+          if (data.toctocLogoImg) setToctocLogoImg(data.toctocLogoImg);
+          if (data.projectTitle !== undefined) setProjectTitle(data.projectTitle);
+          if (data.projectSubtitle !== undefined) setProjectSubtitle(data.projectSubtitle);
+          if (data.projectSummary !== undefined) setProjectSummary(data.projectSummary);
+          if (data.projectFullText !== undefined) setProjectFullText(data.projectFullText);
         }
       },
       (error) => {
@@ -331,7 +346,11 @@ export default function App() {
     safeSetItem('veritas_prompt', systemPrompt);
     safeSetItem('veritas_pin', masterPin);
     safeSetItem('veritas_members', JSON.stringify(membersList));
-  }, [bibleVersion, billingEnabled, annualPrice, apiKey, systemPrompt, masterPin, membersList]);
+    safeSetItem('veritas_proj_title', projectTitle);
+    safeSetItem('veritas_proj_subtitle', projectSubtitle);
+    safeSetItem('veritas_proj_summary', projectSummary);
+    safeSetItem('veritas_proj_full', projectFullText);
+  }, [bibleVersion, billingEnabled, annualPrice, apiKey, systemPrompt, masterPin, membersList, projectTitle, projectSubtitle, projectSummary, projectFullText]);
 
   useEffect(() => {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
@@ -366,9 +385,11 @@ export default function App() {
     if (type === 'brasao') {
       setBrasaoImg(compressed);
       safeSetItem('veritas_brasao', compressed);
+      syncSettingsToCloud({ brasaoImg: compressed });
     } else {
       setToctocLogoImg(compressed);
       safeSetItem('veritas_toctoc_logo', compressed);
+      syncSettingsToCloud({ toctocLogoImg: compressed });
     }
   };
 
@@ -387,10 +408,14 @@ export default function App() {
     const cacheKey = `veritas_cache_${todayStr}_${temaSolicitado}_${userProfile.faixaEtaria}_${versaoAtual}`;
     const cached = localStorage.getItem(cacheKey);
     if (!isCustom && cached) {
-      setDevotional(JSON.parse(cached));
-      setSelectedTheme(`${temaSolicitado} (${duracao})`);
-      setPendingCustomTheme('');
-      return;
+      try {
+        setDevotional(JSON.parse(cached));
+        setSelectedTheme(`${temaSolicitado} (${duracao})`);
+        setPendingCustomTheme('');
+        return;
+      } catch {
+        localStorage.removeItem(cacheKey);
+      }
     }
 
     setLoading(true);
@@ -420,7 +445,13 @@ export default function App() {
         return;
       }
 
-      const usedHistory = JSON.parse(localStorage.getItem('veritas_used_365') || '[]');
+      let usedHistory = [];
+      try {
+        usedHistory = JSON.parse(localStorage.getItem('veritas_used_365') || '[]');
+      } catch {
+        usedHistory = [];
+      }
+
       const fullUserPrompt = `Gere um devocional cristão evangélico.
 Tema: ${temaSolicitado}
 Versão Bíblica Obrigatória: ${versaoAtual}
@@ -447,25 +478,49 @@ Responda EXATAMENTE neste formato JSON válido:
         })
       });
 
+      const data = await res.json();
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        throw new Error(data?.error?.message || `HTTP ${res.status}`);
       }
 
-      const data = await res.json();
-      const rawText = data.candidates[0].content.parts[0].text
+      const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!candidateText) {
+        throw new Error('Resposta vazia da IA');
+      }
+
+      const cleanedText = candidateText
         .replace(/```json/gi, '')
         .replace(/```/g, '')
         .trim();
-      const parsed = JSON.parse(rawText);
-      setDevotional(parsed);
 
-      const updatedHistory = [...usedHistory, parsed.textoBiblico].slice(-365);
-      safeSetItem('veritas_used_365', JSON.stringify(updatedHistory));
+      let parsed;
+      try {
+        parsed = JSON.parse(cleanedText);
+      } catch {
+        const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('Formato inválido');
+        parsed = JSON.parse(jsonMatch[0]);
+      }
 
-      if (!isCustom) safeSetItem(cacheKey, JSON.stringify(parsed));
-      if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
+      setDevotional({
+        tema: parsed.tema || temaSolicitado,
+        textoBiblico: parsed.textoBiblico || '',
+        contexto: parsed.contexto || '',
+        reflexao: parsed.reflexao || '',
+        oracao: parsed.oracao || ''
+      });
+
+      try {
+        const updatedHistory = [...usedHistory, parsed.textoBiblico || ''].slice(-365);
+        safeSetItem('veritas_used_365', JSON.stringify(updatedHistory));
+        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(parsed));
+        if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
+      } catch {
+        // Ignora erro de armazenamento local sem exibir alerta falso
+      }
     } catch (err) {
-      alert('Verifique sua chave de API nas configurações ou conexão com a internet.');
+      console.error('Erro na geração do devocional:', err);
+      alert(`Não foi possível gerar o devocional agora (${err.message || 'verifique sua chave de API ou conexão'}).`);
     } finally {
       setLoading(false);
     }
@@ -682,7 +737,7 @@ Responda EXATAMENTE neste formato JSON válido:
             <ShieldCheck className="w-12 h-12 mx-auto text-[#7A5832] dark:text-[#D4B483] mb-3" />
             <h2 className="font-display text-xl font-bold mb-2">Seu período de teste de 3 dias encerrou</h2>
             <p className="text-sm opacity-85 mb-4 max-w-md mx-auto">
-              Para continuar gerando seus devocionais diários e apoiar integralmente as visitas missionárias do projeto social, ative sua assinatura anual de <strong>R$ {annualPrice}</strong>.
+              Para continuar gerando seus devocionais diários, manter o aplicativo no ar e apoiar projetos missionários, ative sua assinatura anual de <strong>R$ {annualPrice}</strong>.
             </p>
             <div className="bg-[#EFE6D5] dark:bg-[#161412] p-4 rounded-xl max-w-sm mx-auto mb-4 border border-[#D8CCB8] dark:border-[#2E2924]">
               <p className="text-xs uppercase tracking-wider opacity-70 mb-1">Chave Pix (E-mail)</p>
@@ -882,23 +937,20 @@ Responda EXATAMENTE neste formato JSON válido:
             <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 text-center shadow-sm">
               <img
                 src={toctocLogoImg}
-                alt="TOC TOC da Alegria"
+                alt={projectTitle}
                 className="w-40 h-40 mx-auto object-contain mb-3 rounded-xl"
               />
               <h2 className="font-display text-2xl font-bold text-[#5C4326] dark:text-[#D4B483]">
-                Projeto TOC TOC da Alegria
+                {projectTitle}
               </h2>
               <p className="text-xs font-medium opacity-75 mt-1">
-                Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”) • Igreja Ceifa de Severínia
+                {projectSubtitle}
               </p>
 
               <div className="mt-4 text-sm sm:text-base font-serif-read text-justify space-y-3 leading-relaxed">
-                <p>
-                  O <strong>TOC TOC da Alegria</strong> nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
-                </p>
-                <p>
-                  Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: <em>“O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram”</em> (Mateus 25:40).
-                </p>
+                {projectSummary.split('\n\n').map((paragrafo, idx) => (
+                  <p key={idx}>{paragrafo}</p>
+                ))}
               </div>
 
               <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -921,7 +973,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
               {showFullProject && (
                 <div className="mt-5 p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#161412] border border-[#D8C8AE] dark:border-[#2E2924] text-left text-xs sm:text-sm font-serif-read whitespace-pre-line leading-relaxed">
-                  {PROJETO_NA_INTEGRA}
+                  {projectFullText}
                 </div>
               )}
             </div>
@@ -1044,7 +1096,7 @@ Responda EXATAMENTE neste formato JSON válido:
                   type="text"
                   value={userProfile.igreja}
                   onChange={(e) => setUserProfile({ ...userProfile, igreja: e.target.value })}
-                  placeholder="Ex: Igreja Ceifa de Severínia"
+                  placeholder="Nome da sua igreja"
                   className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                 />
               </div>
@@ -1100,7 +1152,8 @@ Responda EXATAMENTE neste formato JSON válido:
             </div>
 
             <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-3">
-              <h3 className="font-bold text-base">Escudo do Veritas & Logo do Projeto</h3>
+              <h3 className="font-bold text-base">Escudo do Veritas & Logo do Projeto (Nuvem)</h3>
+              <p className="text-xs opacity-75">Ao carregar aqui, as imagens ficam salvas no banco de dados na nuvem para todos os celulares.</p>
               <div className="flex flex-wrap gap-3">
                 <label className="px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold cursor-pointer">
                   Carregar Escudo Veritas
@@ -1110,6 +1163,51 @@ Responda EXATAMENTE neste formato JSON válido:
                   Carregar Logo TOC TOC
                   <input type="file" accept="image/*" onChange={(e) => handleBrandImageUpload(e, 'toctoc')} className="hidden" />
                 </label>
+              </div>
+            </div>
+
+            <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-3">
+              <h3 className="font-bold text-base">Editar Textos da Aba Projeto (Salvo na Nuvem)</h3>
+              <p className="text-xs opacity-75">Altere qualquer texto abaixo; ao sair do campo, ele é salvo automaticamente no Firebase.</p>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Título do Projeto</label>
+                <input
+                  type="text"
+                  value={projectTitle}
+                  onChange={(e) => setProjectTitle(e.target.value)}
+                  onBlur={(e) => syncSettingsToCloud({ projectTitle: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Subtítulo / Idealizador</label>
+                <input
+                  type="text"
+                  value={projectSubtitle}
+                  onChange={(e) => setProjectSubtitle(e.target.value)}
+                  onBlur={(e) => syncSettingsToCloud({ projectSubtitle: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Texto de Apresentação (Resumo)</label>
+                <textarea
+                  rows={5}
+                  value={projectSummary}
+                  onChange={(e) => setProjectSummary(e.target.value)}
+                  onBlur={(e) => syncSettingsToCloud({ projectSummary: e.target.value })}
+                  className="w-full p-3 text-xs rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Texto Completo na Íntegra</label>
+                <textarea
+                  rows={8}
+                  value={projectFullText}
+                  onChange={(e) => setProjectFullText(e.target.value)}
+                  onBlur={(e) => syncSettingsToCloud({ projectFullText: e.target.value })}
+                  className="w-full p-3 text-xs rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                />
               </div>
             </div>
 
