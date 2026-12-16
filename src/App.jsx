@@ -193,10 +193,11 @@ export default function App() {
   const [userNotes, setUserNotes] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
 
-  // Controle do Widget Instalador (Android & iOS)
+  // Controle do Widget Instalador (Android, iOS & PC)
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showInstallWidget, setShowInstallWidget] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [showAndroidGuide, setShowAndroidGuide] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
 
   const isIosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
@@ -217,18 +218,15 @@ export default function App() {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    if (isIosDevice) {
-      const timer = setTimeout(() => setShowInstallWidget(true), 2000);
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      };
-    }
+    const timer = setTimeout(() => {
+      setShowInstallWidget(true);
+    }, 1800);
 
     return () => {
+      clearTimeout(timer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     };
-  }, [isIosDevice]);
+  }, []);
 
   const handleInstallClick = async () => {
     if (isIosDevice) {
@@ -244,9 +242,7 @@ export default function App() {
       }
       setDeferredPrompt(null);
     } else {
-      alert(
-        'Para instalar: toque nos 3 pontinhos (⋮) do navegador e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".'
-      );
+      setShowAndroidGuide(true);
     }
   };
 
@@ -644,20 +640,20 @@ Responda EXATAMENTE neste formato JSON válido:
   return (
     <div className="min-h-screen flex flex-col bg-[#F5EFE2] dark:bg-[#161412] text-[#2C241B] dark:text-[#E8DFD1] font-sans-ui transition-colors duration-300">
       <header className="border-b border-[#D8CCB8] dark:border-[#2E2924] bg-[#EFE6D5]/90 dark:bg-[#1C1917]/90 backdrop-blur-sm sticky top-0 z-30 print:hidden">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div onClick={handleLogoTap} className="flex items-center gap-3 cursor-pointer select-none">
-            <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-[#8C6D46] shadow-md bg-[#111] flex items-center justify-center shrink-0 p-1">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+          <div onClick={handleLogoTap} className="flex items-center gap-3.5 cursor-pointer select-none">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#8C6D46] shadow-md bg-[#111] flex items-center justify-center shrink-0">
               <img
                 src={brasaoImg}
                 alt="Escudo Veritas"
-                className="w-full h-full object-contain"
+                className="w-full h-full object-cover"
               />
             </div>
             <div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-wider text-[#5C4326] dark:text-[#D4B483]">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-[#5C4326] dark:text-[#D4B483]">
                 VERITAS
               </h1>
-              <p className="text-[11px] italic font-serif-read text-[#6E5A44] dark:text-[#A89882]">
+              <p className="text-xs italic font-serif-read text-[#6E5A44] dark:text-[#A89882]">
                 “Conhecereis a verdade e a verdade vos libertará”
               </p>
             </div>
@@ -665,7 +661,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
           <button
             onClick={() => setDarkMode(!darkMode)}
-            className="p-2 rounded-full border border-[#D4C5AE] dark:border-[#38322C] hover:bg-[#E6DAC6] dark:hover:bg-[#292420]"
+            className="p-2 rounded-full border border-[#D4C5AE] dark:border-[#38322C] hover:bg-[#E6DAC6] dark:hover:bg-[#292420] shrink-0"
           >
             {darkMode ? <Sun className="w-5 h-5 text-[#D4B483]" /> : <Moon className="w-5 h-5 text-[#5C4326]" />}
           </button>
@@ -1355,14 +1351,14 @@ Responda EXATAMENTE neste formato JSON válido:
           </div>
         )}
 
-        {/* WIDGET FLUTUANTE DE INSTALAÇÃO (ANDROID & iOS) */}
+        {/* WIDGET FLUTUANTE DE INSTALAÇÃO (ANDROID, iOS & PC) */}
         {!isStandalone && showInstallWidget && (
           <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40 bg-[#261D14] text-[#FAF6EE] border-2 border-[#C5A472] rounded-2xl p-4 shadow-2xl flex items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-3">
               <img
                 src={brasaoImg}
                 alt="App Veritas"
-                className="w-12 h-12 rounded-xl object-contain bg-[#111] p-1 border border-[#8C6D46] shrink-0"
+                className="w-14 h-14 rounded-xl object-cover bg-[#111] border border-[#8C6D46] shrink-0"
               />
               <div>
                 <p className="font-display font-bold text-sm text-[#E6D3B3]">
@@ -1388,6 +1384,43 @@ Responda EXATAMENTE neste formato JSON válido:
                 aria-label="Fechar aviso de instalação"
               >
                 <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* GUIA VISUAL PARA ANDROID / CHROME */}
+        {showAndroidGuide && (
+          <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+            <div className="bg-[#FAF6EE] dark:bg-[#221E1B] border border-[#C9B99F] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-[#5C4326] dark:text-[#D4B483] font-bold">
+                  <Smartphone className="w-5 h-5" />
+                  <span>Instalar no Celular / Navegador</span>
+                </div>
+                <button onClick={() => setShowAndroidGuide(false)}>
+                  <X className="w-5 h-5 opacity-70" />
+                </button>
+              </div>
+
+              <ol className="text-xs sm:text-sm space-y-3 list-decimal list-inside opacity-90 leading-relaxed">
+                <li>
+                  Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do navegador.
+                </li>
+                <li>
+                  Toque em <strong>“Instalar aplicativo”</strong> ou{' '}
+                  <strong>“Adicionar à tela inicial”</strong>.
+                </li>
+                <li>
+                  Confirme tocando em <strong>Instalar</strong>.
+                </li>
+              </ol>
+
+              <button
+                onClick={() => setShowAndroidGuide(false)}
+                className="w-full py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold"
+              >
+                Entendi
               </button>
             </div>
           </div>
@@ -1438,7 +1471,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.0</span>
+          <span>Veritas v1.3.1</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
