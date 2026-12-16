@@ -131,6 +131,7 @@ const safeSetItem = (key, value) => {
 export default function App() {
   const [activeTab, setActiveTab] = useState('devocional');
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('veritas_dark') === 'true');
+  const [zoomLevel, setZoomLevel] = useState(() => localStorage.getItem('veritas_zoom') || '100');
   const [logoClicks, setLogoClicks] = useState(0);
   const [showMasterAuth, setShowMasterAuth] = useState(false);
   const [masterPassInput, setMasterPassInput] = useState('');
@@ -331,6 +332,11 @@ export default function App() {
   }, [darkMode]);
 
   useEffect(() => {
+    safeSetItem('veritas_zoom', zoomLevel);
+    document.documentElement.style.fontSize = `${zoomLevel}%`;
+  }, [zoomLevel]);
+
+  useEffect(() => {
     safeSetItem('veritas_user', JSON.stringify(userProfile));
   }, [userProfile]);
 
@@ -464,7 +470,7 @@ Responda EXATAMENTE neste formato JSON válido:
   "oracao": "..."
 }`;
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cleanKey}`, {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${cleanKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -535,8 +541,135 @@ Responda EXATAMENTE neste formato JSON válido:
   };
 
   const shareWhatsApp = () => {
-    const msg = `*VERITAS — Na Verdade da Palavra*\n\n*${devotional.tema}*\n\n_${devotional.textoBiblico}_\n\n*Contexto:*\n${devotional.contexto}\n\n*Devocional:*\n${devotional.reflexao}\n\n*Oração:*\n_${devotional.oracao}_`;
+    const notesBlock = userNotes.trim() ? `\n\n*Minhas Anotações:*\n${userNotes.trim()}` : '';
+    const msg = `*VERITAS — Na Verdade da Palavra*\n\n*${devotional.tema}*\n\n_${devotional.textoBiblico}_\n\n*Contexto:*\n${devotional.contexto}\n\n*Devocional:*\n${devotional.reflexao}\n\n*Oração:*\n_${devotional.oracao}_${notesBlock}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const handleGeneratePdf = () => {
+    const escapeHtml = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const reflexaoHtml = escapeHtml(devotional.reflexao)
+      .split('\n\n')
+      .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
+      .join('');
+
+    const notesHtml = userNotes.trim()
+      ? `<div class="notes-box">
+          <h3>Minhas Anotações e Esboço de Pregação</h3>
+          ${escapeHtml(userNotes.trim())
+            .split('\n')
+            .map((line) => `<p>${line || '&nbsp;'}</p>`)
+            .join('')}
+        </div>`
+      : '';
+
+    const htmlContent = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(devotional.tema)} - Veritas</title>
+  <style>
+    @page { margin: 18mm; }
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      color: #221B14;
+      line-height: 1.65;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .header {
+      border-bottom: 2px solid #8C6D46;
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+    }
+    .brand {
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #7A5832;
+      font-family: Arial, sans-serif;
+      font-weight: bold;
+    }
+    h1 {
+      font-size: 24px;
+      margin: 6px 0 0;
+      color: #3D2B17;
+    }
+    blockquote {
+      background: #F6EFE3;
+      border-left: 4px solid #8C6D46;
+      padding: 12px 16px;
+      margin: 16px 0;
+      font-style: italic;
+      font-size: 15px;
+    }
+    h3 {
+      font-family: Arial, sans-serif;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #7A5832;
+      margin: 18px 0 6px;
+    }
+    p {
+      font-size: 14.5px;
+      text-align: justify;
+      margin: 0 0 12px;
+    }
+    .prayer-box {
+      background: #F9F5EE;
+      border: 1px solid #DFD1BA;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-top: 18px;
+    }
+    .notes-box {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 2px dashed #C8B496;
+    }
+    .notes-box p {
+      text-align: left;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">VERITAS • ${escapeHtml(selectedTheme)} • ${escapeHtml(bibleVersion)}</div>
+    <h1>${escapeHtml(devotional.tema)}</h1>
+  </div>
+  <blockquote>${escapeHtml(devotional.textoBiblico)}</blockquote>
+  <h3>Contexto</h3>
+  <p>${escapeHtml(devotional.contexto)}</p>
+  <h3>Reflexão</h3>
+  ${reflexaoHtml}
+  <div class="prayer-box">
+    <h3 style="margin-top:0;">Oração</h3>
+    <p style="font-style:italic; margin-bottom:0;">${escapeHtml(devotional.oracao)}</p>
+  </div>
+  ${notesHtml}
+</body>
+</html>`;
+
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.open();
+      printWindow.document.write(htmlContent);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+      }, 300);
+    } else {
+      window.print();
+    }
   };
 
   const handleSaveProfile = async (e) => {
@@ -893,8 +1026,13 @@ Responda EXATAMENTE neste formato JSON válido:
                       value={userNotes}
                       onChange={(e) => setUserNotes(e.target.value)}
                       placeholder="Escreva aqui o que Deus falou ao seu coração hoje ou seus pedidos de oração (sairá junto ao gerar o PDF)..."
-                      className="w-full p-3 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#38312A] bg-[#FAF6EE] dark:bg-[#161412] focus:outline-none"
+                      className="w-full p-3 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#38312A] bg-[#FAF6EE] dark:bg-[#161412] focus:outline-none print:hidden"
                     />
+                    {userNotes.trim() && (
+                      <div className="hidden print:block whitespace-pre-line text-sm leading-relaxed">
+                        {userNotes}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
@@ -907,7 +1045,7 @@ Responda EXATAMENTE neste formato JSON válido:
                     <button
                       onClick={() =>
                         copyText(
-                          `${devotional.tema}\n\n${devotional.textoBiblico}\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}`,
+                          `${devotional.tema}\n\n${devotional.textoBiblico}\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}${userNotes.trim() ? `\n\nMinhas Anotações:\n${userNotes.trim()}` : ''}`,
                           'Devocional copiado!'
                         )
                       }
@@ -916,7 +1054,7 @@ Responda EXATAMENTE neste formato JSON válido:
                       <Copy className="w-4 h-4" /> {copiedMsg || 'Copiar Texto'}
                     </button>
                     <button
-                      onClick={() => window.print()}
+                      onClick={handleGeneratePdf}
                       className="flex-1 sm:flex-none px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                     >
                       <FileText className="w-4 h-4" /> Gerar PDF
@@ -1119,6 +1257,30 @@ Responda EXATAMENTE neste formato JSON válido:
                 <option value="Adolescente (11 a 17 anos)">Adolescente (11 a 17 anos)</option>
                 <option value="Adulto (18+ anos)">Adulto (18+ anos)</option>
               </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Tamanho da Leitura (Zoom da Tela)</label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { value: '100', label: 'Normal (100%)' },
+                  { value: '110', label: 'Ampliado (110%)' },
+                  { value: '120', label: 'Grande (120%)' }
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setZoomLevel(opt.value)}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                      zoomLevel === opt.value
+                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                        : 'bg-[#FAF6EE] dark:bg-[#161412] border-[#D4C3A8] dark:border-[#362F29] text-[#5C4326] dark:text-[#D4B483]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="pt-2 flex items-center justify-between">
@@ -1471,7 +1633,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.1</span>
+          <span>Veritas v1.3.2</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
