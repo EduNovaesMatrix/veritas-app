@@ -3,7 +3,8 @@ import {
   BookOpen, Sparkles, Sun, Moon, Settings, HeartHandshake,
   Share2, Copy, FileText, Lock, ShieldCheck,
   Plus, Trash2, ChevronDown, ChevronUp, ExternalLink,
-  Heart, Users, Wallet, MessageCircle, Cloud, CloudOff
+  Heart, Users, Wallet, MessageCircle, Cloud, CloudOff,
+  Download, Smartphone, X
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -182,6 +183,63 @@ export default function App() {
   });
   const [userNotes, setUserNotes] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
+
+  // Controle do Widget Instalador (Android & iOS)
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [showInstallWidget, setShowInstallWidget] = useState(false);
+  const [showIosGuide, setShowIosGuide] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+
+  const isIosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    setIsStandalone(standalone);
+
+    if (standalone) return;
+
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setShowInstallWidget(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
+    if (isIosDevice) {
+      const timer = setTimeout(() => setShowInstallWidget(true), 2000);
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      };
+    }
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    };
+  }, [isIosDevice]);
+
+  const handleInstallClick = async () => {
+    if (isIosDevice) {
+      setShowIosGuide(true);
+      return;
+    }
+
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setShowInstallWidget(false);
+      }
+      setDeferredPrompt(null);
+    } else {
+      alert(
+        'Para instalar: toque nos 3 pontinhos (⋮) do navegador e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".'
+      );
+    }
+  };
 
   // Sincronização em tempo real com Firebase Firestore (Nuvem)
   useEffect(() => {
@@ -1195,6 +1253,86 @@ Responda EXATAMENTE neste formato JSON válido:
                   className="w-full p-3 text-xs font-mono rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* WIDGET FLUTUANTE DE INSTALAÇÃO (ANDROID & iOS) */}
+        {!isStandalone && showInstallWidget && (
+          <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40 bg-[#261D14] text-[#FAF6EE] border-2 border-[#C5A472] rounded-2xl p-4 shadow-2xl flex items-center justify-between gap-3 print:hidden">
+            <div className="flex items-center gap-3">
+              <img
+                src={brasaoImg}
+                alt="App Veritas"
+                className="w-12 h-12 rounded-xl object-contain bg-[#111] p-1 border border-[#8C6D46] shrink-0"
+              />
+              <div>
+                <p className="font-display font-bold text-sm text-[#E6D3B3]">
+                  Instalar App Veritas
+                </p>
+                <p className="text-[11px] opacity-85 leading-tight">
+                  Tenha o devocional diário direto na tela do seu celular
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={handleInstallClick}
+                className="px-3.5 py-2 bg-[#C5A472] hover:bg-[#b5925e] text-[#1C150E] font-bold text-xs rounded-xl flex items-center gap-1.5 shadow transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Instalar
+              </button>
+              <button
+                onClick={() => setShowInstallWidget(false)}
+                className="p-1.5 opacity-70 hover:opacity-100"
+                aria-label="Fechar aviso de instalação"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* GUIA VISUAL PARA IPHONE / IPAD (iOS) */}
+        {showIosGuide && (
+          <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+            <div className="bg-[#FAF6EE] dark:bg-[#221E1B] border border-[#C9B99F] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-[#5C4326] dark:text-[#D4B483] font-bold">
+                  <Smartphone className="w-5 h-5" />
+                  <span>Instalar no iPhone (iOS)</span>
+                </div>
+                <button onClick={() => setShowIosGuide(false)}>
+                  <X className="w-5 h-5 opacity-70" />
+                </button>
+              </div>
+
+              <ol className="text-xs sm:text-sm space-y-3 list-decimal list-inside opacity-90 leading-relaxed">
+                <li>
+                  Certifique-se de ter aberto este link pelo navegador{' '}
+                  <strong>Safari</strong>.
+                </li>
+                <li>
+                  Toque no botão <strong>Compartilhar</strong> (o quadrado com uma
+                  seta para cima na barra inferior).
+                </li>
+                <li>
+                  Role as opções para baixo e toque em{' '}
+                  <strong>“Adicionar à Tela de Início”</strong>.
+                </li>
+                <li>
+                  Toque em <strong>Adicionar</strong> no canto superior direito.
+                </li>
+              </ol>
+
+              <button
+                onClick={() => setShowIosGuide(false)}
+                className="w-full py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold"
+              >
+                Entendi
+              </button>
             </div>
           </div>
         )}
