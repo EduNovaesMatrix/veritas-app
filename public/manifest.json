@@ -1,0 +1,24 @@
+{
+  "short_name": "Veritas",
+  "name": "Veritas — Na Verdade da Palavra",
+  "description": "Devocionais diários na Palavra de Deus e apoio ao Projeto TOC TOC da Alegria.",
+  "icons": [
+    {
+      "src": "/brasao-leao.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/brasao-leao.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#161412",
+  "theme_color": "#5C4326",
+  "display": "standalone",
+  "orientation": "portrait"
+}
