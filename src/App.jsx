@@ -4,7 +4,7 @@ import {
   Share2, Copy, FileText, Lock, ShieldCheck,
   Plus, Trash2, ChevronDown, ChevronUp, ExternalLink,
   Heart, Users, Wallet, MessageCircle, Cloud, CloudOff,
-  Download, Smartphone, X
+  Download, CheckCircle2
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -194,14 +194,10 @@ export default function App() {
   const [userNotes, setUserNotes] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
 
-  // Controle do Widget Instalador (Android, iOS & PC)
+  // Instalador Nativo (acionado apenas dentro de Perfil & Ajustes)
   const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [showInstallWidget, setShowInstallWidget] = useState(false);
-  const [showIosGuide, setShowIosGuide] = useState(false);
-  const [showAndroidGuide, setShowAndroidGuide] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
-
-  const isIosDevice = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+  const [installStatus, setInstallStatus] = useState('');
 
   useEffect(() => {
     const standalone =
@@ -209,41 +205,39 @@ export default function App() {
       window.navigator.standalone === true;
     setIsStandalone(standalone);
 
-    if (standalone) return;
-
     const handleBeforeInstallPrompt = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      setShowInstallWidget(true);
+    };
+
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setDeferredPrompt(null);
+      setInstallStatus('Aplicativo instalado com sucesso!');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    const timer = setTimeout(() => {
-      setShowInstallWidget(true);
-    }, 1800);
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
-  const handleInstallClick = async () => {
-    if (isIosDevice) {
-      setShowIosGuide(true);
-      return;
-    }
-
+  const handleNativeInstall = async () => {
     if (deferredPrompt) {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
-        setShowInstallWidget(false);
+        setIsStandalone(true);
+        setInstallStatus('Instalação iniciada! O ícone aparecerá na sua tela inicial.');
       }
       setDeferredPrompt(null);
     } else {
-      setShowAndroidGuide(true);
+      setInstallStatus(
+        'O instalador direto só é liberado pelo navegador Google Chrome/Edge quando o site é aberto fora de redes sociais e ainda não está instalado.'
+      );
     }
   };
 
@@ -333,7 +327,8 @@ export default function App() {
 
   useEffect(() => {
     safeSetItem('veritas_zoom', zoomLevel);
-    document.documentElement.style.fontSize = `${zoomLevel}%`;
+    // Mantém a base da interface em 100% para não deformar botões ou abas no celular
+    document.documentElement.style.fontSize = '100%';
   }, [zoomLevel]);
 
   useEffect(() => {
@@ -770,23 +765,46 @@ Responda EXATAMENTE neste formato JSON válido:
     userProfile.status !== 'active' &&
     new Date() > new Date(userProfile.expiraEm);
 
+  // Classes de tamanho apenas para o texto de leitura (preserva botões e layout no celular)
+  const readingSizeClasses = {
+    '100': {
+      title: 'text-2xl sm:text-3xl',
+      verse: 'text-base sm:text-lg',
+      body: 'text-base sm:text-[17px]'
+    },
+    '110': {
+      title: 'text-[26px] sm:text-3xl',
+      verse: 'text-[17px] sm:text-xl',
+      body: 'text-[18px] sm:text-[19px]'
+    },
+    '120': {
+      title: 'text-[28px] sm:text-4xl',
+      verse: 'text-[19px] sm:text-xl',
+      body: 'text-[20px] sm:text-[21px]'
+    }
+  }[zoomLevel] || {
+    title: 'text-2xl sm:text-3xl',
+    verse: 'text-base sm:text-lg',
+    body: 'text-base sm:text-[17px]'
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5EFE2] dark:bg-[#161412] text-[#2C241B] dark:text-[#E8DFD1] font-sans-ui transition-colors duration-300">
+    <div className="min-h-screen flex flex-col bg-[#F5EFE2] dark:bg-[#161412] text-[#2C241B] dark:text-[#E8DFD1] font-sans-ui transition-colors duration-300 overflow-x-hidden">
       <header className="border-b border-[#D8CCB8] dark:border-[#2E2924] bg-[#EFE6D5]/90 dark:bg-[#1C1917]/90 backdrop-blur-sm sticky top-0 z-30 print:hidden">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-          <div onClick={handleLogoTap} className="flex items-center gap-3.5 cursor-pointer select-none">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#8C6D46] shadow-md bg-[#111] flex items-center justify-center shrink-0">
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
+          <div onClick={handleLogoTap} className="flex items-center gap-3 cursor-pointer select-none min-w-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-[#8C6D46] shadow-md bg-[#111] flex items-center justify-center shrink-0">
               <img
                 src={brasaoImg}
                 alt="Escudo Veritas"
                 className="w-full h-full object-cover"
               />
             </div>
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-[#5C4326] dark:text-[#D4B483]">
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-wider text-[#5C4326] dark:text-[#D4B483] truncate">
                 VERITAS
               </h1>
-              <p className="text-xs italic font-serif-read text-[#6E5A44] dark:text-[#A89882]">
+              <p className="text-[11px] sm:text-xs italic font-serif-read text-[#6E5A44] dark:text-[#A89882] leading-snug">
                 “Conhecereis a verdade e a verdade vos libertará”
               </p>
             </div>
@@ -800,36 +818,36 @@ Responda EXATAMENTE neste formato JSON válido:
           </button>
         </div>
 
-        <nav className="max-w-3xl mx-auto px-4 flex gap-2 border-t border-[#E2D6C3] dark:border-[#26221E]">
+        <nav className="max-w-3xl mx-auto px-2 sm:px-4 flex gap-1 border-t border-[#E2D6C3] dark:border-[#26221E]">
           <button
             onClick={() => setActiveTab('devocional')}
-            className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
+            className={`flex-1 py-2.5 px-1 text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1 border-b-2 transition whitespace-nowrap ${
               activeTab === 'devocional'
                 ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
                 : 'border-transparent opacity-70 hover:opacity-100'
             }`}
           >
-            <BookOpen className="w-4 h-4" /> Devocional
+            <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Devocional
           </button>
           <button
             onClick={() => setActiveTab('projeto')}
-            className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
+            className={`flex-1 py-2.5 px-1 text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1 border-b-2 transition whitespace-nowrap ${
               activeTab === 'projeto'
                 ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
                 : 'border-transparent opacity-70 hover:opacity-100'
             }`}
           >
-            <HeartHandshake className="w-4 h-4" /> Contribua / Projeto
+            <HeartHandshake className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Projeto
           </button>
           <button
             onClick={() => setActiveTab('config')}
-            className={`flex-1 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border-b-2 transition ${
+            className={`flex-1 py-2.5 px-1 text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1 border-b-2 transition whitespace-nowrap ${
               activeTab === 'config'
                 ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
                 : 'border-transparent opacity-70 hover:opacity-100'
             }`}
           >
-            <Settings className="w-4 h-4" /> Perfil & Ajustes
+            <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Ajustes
           </button>
         </nav>
       </header>
@@ -860,7 +878,7 @@ Responda EXATAMENTE neste formato JSON válido:
         </div>
       )}
 
-      <main className="max-w-3xl w-full mx-auto px-4 pt-6 pb-12 flex-1">
+      <main className="max-w-3xl w-full mx-auto px-3 sm:px-4 pt-5 pb-12 flex-1">
         {isExpired && activeTab === 'devocional' && (
           <div className="bg-[#FAF5EA] dark:bg-[#211D1A] border border-[#D4C3A8] dark:border-[#3A332C] rounded-2xl p-6 text-center shadow-md">
             <ShieldCheck className="w-12 h-12 mx-auto text-[#7A5832] dark:text-[#D4B483] mb-3" />
@@ -870,7 +888,7 @@ Responda EXATAMENTE neste formato JSON válido:
             </p>
             <div className="bg-[#EFE6D5] dark:bg-[#161412] p-4 rounded-xl max-w-sm mx-auto mb-4 border border-[#D8CCB8] dark:border-[#2E2924]">
               <p className="text-xs uppercase tracking-wider opacity-70 mb-1">Chave Pix (E-mail)</p>
-              <p className="font-mono font-bold text-sm select-all mb-3">toctocdaalegria@gmail.com</p>
+              <p className="font-mono font-bold text-sm select-all mb-3 break-all">toctocdaalegria@gmail.com</p>
               <button
                 onClick={() => copyText('toctocdaalegria@gmail.com', 'Chave Pix copiada!')}
                 className="w-full py-2 bg-[#6E4E2E] text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
@@ -890,18 +908,18 @@ Responda EXATAMENTE neste formato JSON válido:
         )}
 
         {activeTab === 'devocional' && !isExpired && (
-          <div className="space-y-6">
-            <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-4 sm:p-5 print:hidden space-y-4">
+          <div className="space-y-5">
+            <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   onClick={() => generateDevotional('Palavra do Dia', 'Hoje', false)}
-                  className="px-4 py-2 bg-[#6E4E2E] hover:bg-[#5A3F24] text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm transition"
+                  className="px-3.5 py-2 bg-[#6E4E2E] hover:bg-[#5A3F24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition"
                 >
-                  <Sparkles className="w-4 h-4" /> Palavra do Dia
+                  <Sparkles className="w-4 h-4 shrink-0" /> Palavra do Dia
                 </button>
 
-                <div className="flex items-center gap-1.5 bg-[#E3D5BE] dark:bg-[#2B2621] p-1 rounded-xl">
-                  <span className="text-[11px] font-semibold px-2 text-[#5C4326] dark:text-[#D4B483]">Bíblia:</span>
+                <div className="flex items-center gap-1 bg-[#E3D5BE] dark:bg-[#2B2621] p-1 rounded-xl">
+                  <span className="text-[11px] font-semibold px-1.5 text-[#5C4326] dark:text-[#D4B483]">Bíblia:</span>
                   {['NTLH', 'NVI'].map((ver) => (
                     <button
                       key={ver}
@@ -925,7 +943,7 @@ Responda EXATAMENTE neste formato JSON válido:
                     <button
                       key={tema}
                       onClick={() => generateDevotional(tema, 'Hoje', false)}
-                      className="py-2 px-2 text-xs sm:text-sm font-medium rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832] transition text-center"
+                      className="py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832] transition text-center truncate"
                     >
                       {tema}
                     </button>
@@ -942,30 +960,30 @@ Responda EXATAMENTE neste formato JSON válido:
                     type="text"
                     value={customThemeInput}
                     onChange={(e) => setCustomThemeInput(e.target.value)}
-                    placeholder="Ex: Paciência no lar, Salmo 23, Vencer o desânimo..."
-                    className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                    placeholder="Ex: Paciência no lar, Salmo 23..."
+                    className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                   />
                   <button
                     onClick={() => {
                       if (customThemeInput.trim()) setPendingCustomTheme(customThemeInput.trim());
                     }}
-                    className="px-4 py-2 bg-[#5C4326] text-white rounded-xl text-sm font-semibold"
+                    className="px-4 py-2 bg-[#5C4326] text-white rounded-xl text-xs sm:text-sm font-semibold shrink-0"
                   >
                     Estudar
                   </button>
                 </div>
 
                 {pendingCustomTheme && (
-                  <div className="mt-3 p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold">
+                  <div className="mt-3 p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] space-y-2">
+                    <p className="text-xs font-semibold">
                       Estudar “{pendingCustomTheme}” por quanto tempo?
-                    </span>
-                    <div className="flex gap-1.5">
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
                       {['Apenas Hoje', 'Semana (7 dias)', 'Mês (30 dias)'].map((opt) => (
                         <button
                           key={opt}
                           onClick={() => generateDevotional(pendingCustomTheme, opt, true)}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-[#6E4E2E] text-white hover:bg-[#573D23]"
+                          className="px-2 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#6E4E2E] text-white hover:bg-[#573D23] text-center"
                         >
                           {opt}
                         </button>
@@ -976,7 +994,7 @@ Responda EXATAMENTE neste formato JSON válido:
               </div>
             </section>
 
-            <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 sm:p-10 shadow-md font-serif-read leading-relaxed">
+            <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read leading-relaxed">
               {loading ? (
                 <div className="py-16 text-center space-y-3">
                   <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
@@ -985,15 +1003,15 @@ Responda EXATAMENTE neste formato JSON válido:
               ) : (
                 <div className="space-y-6">
                   <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
-                    <span className="text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472]">
+                    <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
                       {selectedTheme} • {bibleVersion} • Leitura ~10 min
                     </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1">
+                    <h2 className={`font-display ${readingSizeClasses.title} font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 leading-tight break-words`}>
                       {devotional.tema}
                     </h2>
                   </div>
 
-                  <blockquote className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic text-base sm:text-lg">
+                  <blockquote className={`p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic ${readingSizeClasses.verse} break-words`}>
                     {devotional.textoBiblico}
                   </blockquote>
 
@@ -1001,10 +1019,10 @@ Responda EXATAMENTE neste formato JSON válido:
                     <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
                       Contexto
                     </h3>
-                    <p className="text-base text-justify">{devotional.contexto}</p>
+                    <p className={`${readingSizeClasses.body} text-left sm:text-justify break-words`}>{devotional.contexto}</p>
                   </div>
 
-                  <div className="space-y-4 text-base sm:text-[17px] text-justify">
+                  <div className={`space-y-4 ${readingSizeClasses.body} text-left sm:text-justify break-words`}>
                     {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
                       <p key={idx}>{paragrafo}</p>
                     ))}
@@ -1014,7 +1032,7 @@ Responda EXATAMENTE neste formato JSON válido:
                     <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1">
                       Oração
                     </h3>
-                    <p className="italic text-base">{devotional.oracao}</p>
+                    <p className={`italic ${readingSizeClasses.body} break-words`}>{devotional.oracao}</p>
                   </div>
 
                   <div className="pt-4 border-t border-[#E5D9C3] dark:border-[#2F2923] font-sans-ui">
@@ -1035,12 +1053,12 @@ Responda EXATAMENTE neste formato JSON válido:
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
+                  <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
                     <button
                       onClick={shareWhatsApp}
-                      className="flex-1 sm:flex-none px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                      className="w-full sm:w-auto px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                     >
-                      <Share2 className="w-4 h-4" /> WhatsApp
+                      <Share2 className="w-4 h-4 shrink-0" /> Compartilhar no WhatsApp
                     </button>
                     <button
                       onClick={() =>
@@ -1049,15 +1067,15 @@ Responda EXATAMENTE neste formato JSON válido:
                           'Devocional copiado!'
                         )
                       }
-                      className="flex-1 sm:flex-none px-4 py-2.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                      className="w-full sm:w-auto px-4 py-2.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                     >
-                      <Copy className="w-4 h-4" /> {copiedMsg || 'Copiar Texto'}
+                      <Copy className="w-4 h-4 shrink-0" /> {copiedMsg || 'Copiar Texto'}
                     </button>
                     <button
                       onClick={handleGeneratePdf}
-                      className="flex-1 sm:flex-none px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                      className="w-full sm:w-auto px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
                     >
-                      <FileText className="w-4 h-4" /> Gerar PDF
+                      <FileText className="w-4 h-4 shrink-0" /> Gerar PDF
                     </button>
                   </div>
                 </div>
@@ -1068,37 +1086,37 @@ Responda EXATAMENTE neste formato JSON válido:
 
         {activeTab === 'projeto' && (
           <div className="space-y-6">
-            <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 text-center shadow-sm">
+            <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-6 text-center shadow-sm">
               <img
                 src={toctocLogoImg}
                 alt={projectTitle}
-                className="w-40 h-40 mx-auto object-contain mb-3 rounded-xl"
+                className="w-36 h-36 sm:w-40 sm:h-40 mx-auto object-contain mb-3 rounded-xl"
               />
-              <h2 className="font-display text-2xl font-bold text-[#5C4326] dark:text-[#D4B483]">
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#5C4326] dark:text-[#D4B483]">
                 {projectTitle}
               </h2>
               <p className="text-xs font-medium opacity-75 mt-1">
                 {projectSubtitle}
               </p>
 
-              <div className="mt-4 text-sm sm:text-base font-serif-read text-justify space-y-3 leading-relaxed">
+              <div className={`mt-4 ${readingSizeClasses.body} font-serif-read text-left sm:text-justify space-y-3 leading-relaxed`}>
                 {projectSummary.split('\n\n').map((paragrafo, idx) => (
                   <p key={idx}>{paragrafo}</p>
                 ))}
               </div>
 
-              <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <div className="mt-5 flex flex-col sm:flex-row justify-center gap-2.5">
                 <a
                   href="https://instagram.com/toctocdaalegria"
                   target="_blank"
                   rel="noreferrer"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-pink-600 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm"
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-pink-600 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
                 >
                   Instagram @toctocdaalegria <ExternalLink className="w-4 h-4" />
                 </a>
                 <button
                   onClick={() => setShowFullProject(!showFullProject)}
-                  className="px-4 py-2 rounded-xl border border-[#C9B99F] dark:border-[#3A332C] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl border border-[#C9B99F] dark:border-[#3A332C] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   {showFullProject ? 'Ocultar Projeto na Íntegra' : 'Ler Projeto Completo na Íntegra'}
                   {showFullProject ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1162,7 +1180,7 @@ Responda EXATAMENTE neste formato JSON válido:
                     </p>
                   </div>
                   <div className="mt-3 space-y-2">
-                    <div className="p-2 rounded-lg bg-[#EFE6D5] dark:bg-[#161412] text-center font-mono text-[11px] font-bold select-all">
+                    <div className="p-2 rounded-lg bg-[#EFE6D5] dark:bg-[#161412] text-center font-mono text-[11px] font-bold select-all break-all">
                       toctocdaalegria@gmail.com
                     </div>
                     <button
@@ -1176,7 +1194,7 @@ Responda EXATAMENTE neste formato JSON válido:
               </div>
             </section>
 
-            <section className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6">
+            <section className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-6">
               <h3 className="font-display text-lg font-bold text-[#5C4326] dark:text-[#D4B483] mb-3">
                 Mural de Visitas e Alegria
               </h3>
@@ -1199,99 +1217,138 @@ Responda EXATAMENTE neste formato JSON válido:
         )}
 
         {activeTab === 'config' && (
-          <form onSubmit={handleSaveProfile} className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-6 space-y-4 shadow-sm">
-            <h2 className="font-display text-xl font-bold text-[#5C4326] dark:text-[#D4B483]">
-              Meu Perfil e Preferências
-            </h2>
+          <div className="space-y-5">
+            <form onSubmit={handleSaveProfile} className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
+              <h2 className="font-display text-xl font-bold text-[#5C4326] dark:text-[#D4B483]">
+                Meu Perfil e Preferências
+              </h2>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Nome Completo</label>
-                <input
-                  type="text"
-                  value={userProfile.nome}
-                  onChange={(e) => setUserProfile({ ...userProfile, nome: e.target.value })}
-                  placeholder="Seu nome completo"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                />
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Nome Completo</label>
+                  <input
+                    type="text"
+                    value={userProfile.nome}
+                    onChange={(e) => setUserProfile({ ...userProfile, nome: e.target.value })}
+                    placeholder="Seu nome completo"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Data de Nascimento</label>
+                  <input
+                    type="date"
+                    value={userProfile.nascimento}
+                    onChange={(e) => setUserProfile({ ...userProfile, nascimento: e.target.value })}
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Igreja a qual é membro</label>
+                  <input
+                    type="text"
+                    value={userProfile.igreja}
+                    onChange={(e) => setUserProfile({ ...userProfile, igreja: e.target.value })}
+                    placeholder="Nome da sua igreja"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">E-mail (Identificador da Assinatura)</label>
+                  <input
+                    type="email"
+                    value={userProfile.email}
+                    onChange={(e) => setUserProfile({ ...userProfile, email: e.target.value })}
+                    placeholder="seuemail@exemplo.com"
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Data de Nascimento</label>
-                <input
-                  type="date"
-                  value={userProfile.nascimento}
-                  onChange={(e) => setUserProfile({ ...userProfile, nascimento: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Igreja a qual é membro</label>
-                <input
-                  type="text"
-                  value={userProfile.igreja}
-                  onChange={(e) => setUserProfile({ ...userProfile, igreja: e.target.value })}
-                  placeholder="Nome da sua igreja"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">E-mail (Identificador da Assinatura)</label>
-                <input
-                  type="email"
-                  value={userProfile.email}
-                  onChange={(e) => setUserProfile({ ...userProfile, email: e.target.value })}
-                  placeholder="seuemail@exemplo.com"
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                />
-              </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold mb-1">Linguagem por Faixa Etária (Padrão)</label>
-              <select
-                value={userProfile.faixaEtaria}
-                onChange={(e) => setUserProfile({ ...userProfile, faixaEtaria: e.target.value })}
-                className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-              >
-                <option value="Criança (até 10 anos)">Criança (até 10 anos)</option>
-                <option value="Adolescente (11 a 17 anos)">Adolescente (11 a 17 anos)</option>
-                <option value="Adulto (18+ anos)">Adulto (18+ anos)</option>
-              </select>
-            </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Linguagem por Faixa Etária (Padrão)</label>
+                <select
+                  value={userProfile.faixaEtaria}
+                  onChange={(e) => setUserProfile({ ...userProfile, faixaEtaria: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                >
+                  <option value="Criança (até 10 anos)">Criança (até 10 anos)</option>
+                  <option value="Adolescente (11 a 17 anos)">Adolescente (11 a 17 anos)</option>
+                  <option value="Adulto (18+ anos)">Adulto (18+ anos)</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-xs font-semibold mb-1.5">Tamanho da Leitura (Zoom da Tela)</label>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { value: '100', label: 'Normal (100%)' },
-                  { value: '110', label: 'Ampliado (110%)' },
-                  { value: '120', label: 'Grande (120%)' }
-                ].map((opt) => (
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Tamanho da Letra na Leitura</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: '100', label: 'Normal (100%)' },
+                    { value: '110', label: 'Ampliado (110%)' },
+                    { value: '120', label: 'Grande (120%)' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setZoomLevel(opt.value)}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition text-center ${
+                        zoomLevel === opt.value
+                          ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                          : 'bg-[#FAF6EE] dark:bg-[#161412] border-[#D4C3A8] dark:border-[#362F29] text-[#5C4326] dark:text-[#D4B483]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs opacity-75">
+                  Status: <strong>{userProfile.status === 'active' ? 'Anuidade Ativa' : 'Período Aberto / Teste'}</strong> (até {userProfile.expiraEm})
+                </span>
+                <button type="submit" className="px-5 py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold">
+                  Salvar Cadastro
+                </button>
+              </div>
+            </form>
+
+            {/* INSTALADOR NATIVO DENTRO DE AJUSTES */}
+            <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-6 space-y-3 shadow-sm">
+              <h3 className="font-display text-lg font-bold text-[#5C4326] dark:text-[#D4B483]">
+                Aplicativo no Celular
+              </h3>
+              {isStandalone ? (
+                <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" />
+                  <span>O Veritas já está instalado como aplicativo neste aparelho.</span>
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs sm:text-sm opacity-85">
+                    Instale o Veritas diretamente no seu celular para abrir em tela cheia sem barra de navegador.
+                  </p>
                   <button
-                    key={opt.value}
                     type="button"
-                    onClick={() => setZoomLevel(opt.value)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
-                      zoomLevel === opt.value
-                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
-                        : 'bg-[#FAF6EE] dark:bg-[#161412] border-[#D4C3A8] dark:border-[#362F29] text-[#5C4326] dark:text-[#D4B483]'
+                    onClick={handleNativeInstall}
+                    disabled={!deferredPrompt && !installStatus}
+                    className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition ${
+                      deferredPrompt
+                        ? 'bg-[#6E4E2E] hover:bg-[#593E24] text-white'
+                        : 'bg-[#6E4E2E]/85 text-white'
                     }`}
                   >
-                    {opt.label}
+                    <Download className="w-4 h-4" />
+                    {deferredPrompt ? 'Baixar e Instalar Agora' : 'Instalar Aplicativo'}
                   </button>
-                ))}
-              </div>
+                  {installStatus && (
+                    <p className="text-xs text-[#6E5A44] dark:text-[#C5A472] pt-1">
+                      {installStatus}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
-
-            <div className="pt-2 flex items-center justify-between">
-              <span className="text-xs opacity-75">
-                Status: <strong>{userProfile.status === 'active' ? 'Anuidade Ativa' : 'Período Aberto / Teste'}</strong> (até {userProfile.expiraEm})
-              </span>
-              <button type="submit" className="px-5 py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold">
-                Salvar Cadastro
-              </button>
-            </div>
-          </form>
+          </div>
         )}
 
         {activeTab === 'master' && (
@@ -1512,128 +1569,11 @@ Responda EXATAMENTE neste formato JSON válido:
             </div>
           </div>
         )}
-
-        {/* WIDGET FLUTUANTE DE INSTALAÇÃO (ANDROID, iOS & PC) */}
-        {!isStandalone && showInstallWidget && (
-          <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto z-40 bg-[#261D14] text-[#FAF6EE] border-2 border-[#C5A472] rounded-2xl p-4 shadow-2xl flex items-center justify-between gap-3 print:hidden">
-            <div className="flex items-center gap-3">
-              <img
-                src={brasaoImg}
-                alt="App Veritas"
-                className="w-14 h-14 rounded-xl object-cover bg-[#111] border border-[#8C6D46] shrink-0"
-              />
-              <div>
-                <p className="font-display font-bold text-sm text-[#E6D3B3]">
-                  Instalar App Veritas
-                </p>
-                <p className="text-[11px] opacity-85 leading-tight">
-                  Tenha o devocional diário direto na tela do seu celular
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                onClick={handleInstallClick}
-                className="px-3.5 py-2 bg-[#C5A472] hover:bg-[#b5925e] text-[#1C150E] font-bold text-xs rounded-xl flex items-center gap-1.5 shadow transition"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Instalar
-              </button>
-              <button
-                onClick={() => setShowInstallWidget(false)}
-                className="p-1.5 opacity-70 hover:opacity-100"
-                aria-label="Fechar aviso de instalação"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* GUIA VISUAL PARA ANDROID / CHROME */}
-        {showAndroidGuide && (
-          <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-            <div className="bg-[#FAF6EE] dark:bg-[#221E1B] border border-[#C9B99F] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[#5C4326] dark:text-[#D4B483] font-bold">
-                  <Smartphone className="w-5 h-5" />
-                  <span>Instalar no Celular / Navegador</span>
-                </div>
-                <button onClick={() => setShowAndroidGuide(false)}>
-                  <X className="w-5 h-5 opacity-70" />
-                </button>
-              </div>
-
-              <ol className="text-xs sm:text-sm space-y-3 list-decimal list-inside opacity-90 leading-relaxed">
-                <li>
-                  Toque nos <strong>3 pontinhos (⋮)</strong> no canto superior direito do navegador.
-                </li>
-                <li>
-                  Toque em <strong>“Instalar aplicativo”</strong> ou{' '}
-                  <strong>“Adicionar à tela inicial”</strong>.
-                </li>
-                <li>
-                  Confirme tocando em <strong>Instalar</strong>.
-                </li>
-              </ol>
-
-              <button
-                onClick={() => setShowAndroidGuide(false)}
-                className="w-full py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold"
-              >
-                Entendi
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* GUIA VISUAL PARA IPHONE / IPAD (iOS) */}
-        {showIosGuide && (
-          <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-            <div className="bg-[#FAF6EE] dark:bg-[#221E1B] border border-[#C9B99F] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[#5C4326] dark:text-[#D4B483] font-bold">
-                  <Smartphone className="w-5 h-5" />
-                  <span>Instalar no iPhone (iOS)</span>
-                </div>
-                <button onClick={() => setShowIosGuide(false)}>
-                  <X className="w-5 h-5 opacity-70" />
-                </button>
-              </div>
-
-              <ol className="text-xs sm:text-sm space-y-3 list-decimal list-inside opacity-90 leading-relaxed">
-                <li>
-                  Certifique-se de ter aberto este link pelo navegador{' '}
-                  <strong>Safari</strong>.
-                </li>
-                <li>
-                  Toque no botão <strong>Compartilhar</strong> (o quadrado com uma
-                  seta para cima na barra inferior).
-                </li>
-                <li>
-                  Role as opções para baixo e toque em{' '}
-                  <strong>“Adicionar à Tela de Início”</strong>.
-                </li>
-                <li>
-                  Toque em <strong>Adicionar</strong> no canto superior direito.
-                </li>
-              </ol>
-
-              <button
-                onClick={() => setShowIosGuide(false)}
-                className="w-full py-2.5 bg-[#6E4E2E] text-white rounded-xl text-sm font-semibold"
-              >
-                Entendi
-              </button>
-            </div>
-          </div>
-        )}
       </main>
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.2</span>
+          <span>Veritas v1.3.3</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
