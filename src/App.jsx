@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   BookOpen, Sparkles, Sun, Moon, Settings, HeartHandshake,
   Share2, Copy, FileText, Lock, ShieldCheck,
@@ -180,10 +180,11 @@ export default function App() {
   const [newPhotoCaption, setNewPhotoCaption] = useState('');
   const [showFullProject, setShowFullProject] = useState(false);
 
-  const [selectedTheme, setSelectedTheme] = useState('Palavra do Dia');
+  const [selectedTheme, setSelectedTheme] = useState('Palavra do Dia (Hoje)');
   const [customThemeInput, setCustomThemeInput] = useState('');
   const [pendingCustomTheme, setPendingCustomTheme] = useState('');
   const [loading, setLoading] = useState(false);
+  const requestIdRef = useRef(0);
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
     textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32 (NTLH)',
@@ -327,7 +328,6 @@ export default function App() {
 
   useEffect(() => {
     safeSetItem('veritas_zoom', zoomLevel);
-    // Mantém a base da interface em 100% para não deformar botões ou abas no celular
     document.documentElement.style.fontSize = '100%';
   }, [zoomLevel]);
 
@@ -415,14 +415,16 @@ export default function App() {
       }
     }
 
+    const currentRequestId = ++requestIdRef.current;
     setLoading(true);
-    setSelectedTheme(`${temaSolicitado} (${duracao})`);
     setPendingCustomTheme('');
 
     try {
       const cleanKey = (apiKey || '').trim();
       if (!cleanKey) {
         await new Promise((r) => setTimeout(r, 500));
+        if (currentRequestId !== requestIdRef.current) return;
+
         const versiculoExemplo =
           versaoAtual === 'NVI'
             ? `“Entregue o seu caminho ao Senhor; confie nele, e ele agirá.” — Salmos 37:5 (NVI)`
@@ -436,6 +438,7 @@ export default function App() {
           oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} em minha vida. Renova a minha fé e guia meus passos segundo a Tua vontade. Em nome de Jesus, amém.`
         };
         setDevotional(simulated);
+        setSelectedTheme(`${temaSolicitado} (${duracao})`);
         if (!isCustom) safeSetItem(cacheKey, JSON.stringify(simulated));
         if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
         setLoading(false);
@@ -449,8 +452,8 @@ export default function App() {
         usedHistory = [];
       }
 
-      const fullUserPrompt = `Gere um devocional cristão evangélico.
-Tema: ${temaSolicitado}
+      const fullUserPrompt = `Gere um devocional cristão evangélico ESTRITAMENTE sobre o tema abaixo.
+Tema Obrigatório: ${temaSolicitado}
 Versão Bíblica Obrigatória: ${versaoAtual}
 Duração do Plano: ${duracao}
 Faixa Etária: ${userProfile.faixaEtaria}
@@ -465,26 +468,48 @@ Responda EXATAMENTE neste formato JSON válido:
   "oracao": "..."
 }`;
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${cleanKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ parts: [{ text: fullUserPrompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
-      });
+      const modelsToTry = [
+        'gemini-3.5-flash-lite',
+        'gemini-2.0-flash',
+        'gemini-1.5-flash'
+      ];
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      let data = null;
+      let lastErrorMsg = '';
+
+      for (const modelName of modelsToTry) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ parts: [{ text: fullUserPrompt }] }],
+                generationConfig: { responseMimeType: 'application/json' }
+              })
+            }
+          );
+
+          const json = await res.json();
+          if (res.ok && json?.candidates?.[0]?.content?.parts?.[0]?.text) {
+            data = json;
+            break;
+          }
+          lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
+        } catch (fetchErr) {
+          lastErrorMsg = fetchErr.message || 'Erro de conexão';
+        }
       }
 
-      const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!candidateText) {
-        throw new Error('Resposta vazia da IA');
+      if (currentRequestId !== requestIdRef.current) return;
+
+      if (!data) {
+        throw new Error(lastErrorMsg || 'Serviço temporariamente congestionado');
       }
 
+      const candidateText = data.candidates[0].content.parts[0].text;
       const cleanedText = candidateText
         .replace(/```json/gi, '')
         .replace(/```/g, '')
@@ -506,6 +531,7 @@ Responda EXATAMENTE neste formato JSON válido:
         reflexao: parsed.reflexao || '',
         oracao: parsed.oracao || ''
       });
+      setSelectedTheme(`${temaSolicitado} (${duracao})`);
 
       try {
         const updatedHistory = [...usedHistory, parsed.textoBiblico || ''].slice(-365);
@@ -516,10 +542,13 @@ Responda EXATAMENTE neste formato JSON válido:
         // Ignora erro de armazenamento local sem exibir alerta falso
       }
     } catch (err) {
+      if (currentRequestId !== requestIdRef.current) return;
       console.error('Erro na geração do devocional:', err);
-      alert(`Não foi possível gerar o devocional agora (${err.message || 'verifique sua chave de API ou conexão'}).`);
+      alert(`Não foi possível gerar o devocional agora (${err.message || 'tente novamente em alguns instantes'}).`);
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -765,27 +794,12 @@ Responda EXATAMENTE neste formato JSON válido:
     userProfile.status !== 'active' &&
     new Date() > new Date(userProfile.expiraEm);
 
-  // Classes de tamanho apenas para o texto de leitura (preserva botões e layout no celular)
-  const readingSizeClasses = {
-    '100': {
-      title: 'text-2xl sm:text-3xl',
-      verse: 'text-base sm:text-lg',
-      body: 'text-base sm:text-[17px]'
-    },
-    '110': {
-      title: 'text-[26px] sm:text-3xl',
-      verse: 'text-[17px] sm:text-xl',
-      body: 'text-[18px] sm:text-[19px]'
-    },
-    '120': {
-      title: 'text-[28px] sm:text-4xl',
-      verse: 'text-[19px] sm:text-xl',
-      body: 'text-[20px] sm:text-[21px]'
-    }
-  }[zoomLevel] || {
-    title: 'text-2xl sm:text-3xl',
-    verse: 'text-base sm:text-lg',
-    body: 'text-base sm:text-[17px]'
+  // Zoom real via style inline (funciona sempre no celular sem quebrar botões ou abas)
+  const zoomScale = Number(zoomLevel) / 100 || 1;
+  const readingStyles = {
+    title: { fontSize: `${Math.round(24 * zoomScale)}px`, lineHeight: 1.25 },
+    verse: { fontSize: `${Math.round(16.5 * zoomScale)}px`, lineHeight: 1.6 },
+    body: { fontSize: `${Math.round(16 * zoomScale)}px`, lineHeight: 1.7 }
   };
 
   return (
@@ -994,7 +1008,7 @@ Responda EXATAMENTE neste formato JSON válido:
               </div>
             </section>
 
-            <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read leading-relaxed">
+            <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read">
               {loading ? (
                 <div className="py-16 text-center space-y-3">
                   <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
@@ -1006,12 +1020,18 @@ Responda EXATAMENTE neste formato JSON válido:
                     <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
                       {selectedTheme} • {bibleVersion} • Leitura ~10 min
                     </span>
-                    <h2 className={`font-display ${readingSizeClasses.title} font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 leading-tight break-words`}>
+                    <h2
+                      style={readingStyles.title}
+                      className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 break-words"
+                    >
                       {devotional.tema}
                     </h2>
                   </div>
 
-                  <blockquote className={`p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic ${readingSizeClasses.verse} break-words`}>
+                  <blockquote
+                    style={readingStyles.verse}
+                    className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words"
+                  >
                     {devotional.textoBiblico}
                   </blockquote>
 
@@ -1019,10 +1039,18 @@ Responda EXATAMENTE neste formato JSON válido:
                     <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
                       Contexto
                     </h3>
-                    <p className={`${readingSizeClasses.body} text-left sm:text-justify break-words`}>{devotional.contexto}</p>
+                    <p
+                      style={readingStyles.body}
+                      className="text-left sm:text-justify break-words"
+                    >
+                      {devotional.contexto}
+                    </p>
                   </div>
 
-                  <div className={`space-y-4 ${readingSizeClasses.body} text-left sm:text-justify break-words`}>
+                  <div
+                    style={readingStyles.body}
+                    className="space-y-4 text-left sm:text-justify break-words"
+                  >
                     {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
                       <p key={idx}>{paragrafo}</p>
                     ))}
@@ -1032,7 +1060,12 @@ Responda EXATAMENTE neste formato JSON válido:
                     <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1">
                       Oração
                     </h3>
-                    <p className={`italic ${readingSizeClasses.body} break-words`}>{devotional.oracao}</p>
+                    <p
+                      style={readingStyles.body}
+                      className="italic break-words"
+                    >
+                      {devotional.oracao}
+                    </p>
                   </div>
 
                   <div className="pt-4 border-t border-[#E5D9C3] dark:border-[#2F2923] font-sans-ui">
@@ -1099,7 +1132,10 @@ Responda EXATAMENTE neste formato JSON válido:
                 {projectSubtitle}
               </p>
 
-              <div className={`mt-4 ${readingSizeClasses.body} font-serif-read text-left sm:text-justify space-y-3 leading-relaxed`}>
+              <div
+                style={readingStyles.body}
+                className="mt-4 font-serif-read text-left sm:text-justify space-y-3"
+              >
                 {projectSummary.split('\n\n').map((paragrafo, idx) => (
                   <p key={idx}>{paragrafo}</p>
                 ))}
@@ -1573,7 +1609,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.3</span>
+          <span>Veritas v1.3.4</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
