@@ -1319,8 +1319,8 @@ Responda EXATAMENTE neste formato JSON válido:
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { value: '100', label: 'Normal (100%)' },
-                    { value: '110', label: 'Ampliado (110%)' },
-                    { value: '120', label: 'Grande (120%)' }
+                    { value: '110', label: 'Ampliado (120%)' },
+                    { value: '140', label: 'Grande (140%)' }
                   ].map((opt) => (
                     <button
                       key={opt.value}
