@@ -226,22 +226,6 @@ export default function App() {
     };
   }, []);
 
-  const handleNativeInstall = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        setIsStandalone(true);
-        setInstallStatus('Instalação iniciada! O ícone aparecerá na sua tela inicial.');
-      }
-      setDeferredPrompt(null);
-    } else {
-      setInstallStatus(
-        'O instalador direto só é liberado pelo navegador Google Chrome/Edge quando o site é aberto fora de redes sociais e ainda não está instalado.'
-      );
-    }
-  };
-
   // Sincronização em tempo real com Firebase Firestore (Nuvem)
   useEffect(() => {
     const settingsRef = doc(db, 'veritas_settings', 'global');
@@ -1398,24 +1382,14 @@ Responda EXATAMENTE neste formato JSON válido:
                   <p className="text-xs sm:text-sm opacity-85">
                     Instale o Veritas diretamente no seu celular para abrir em tela cheia sem barra de navegador.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleNativeInstall}
-                    disabled={!deferredPrompt && !installStatus}
-                    className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition ${
-                      deferredPrompt
-                        ? 'bg-[#6E4E2E] hover:bg-[#593E24] text-white'
-                        : 'bg-[#6E4E2E]/85 text-white'
-                    }`}
+                  <a
+                    href="/veritas.apk"
+                    download="veritas.apk"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition bg-[#6E4E2E] hover:bg-[#593E24] text-white"
                   >
                     <Download className="w-4 h-4" />
-                    {deferredPrompt ? 'Baixar e Instalar Agora' : 'Instalar Aplicativo'}
-                  </button>
-                  {installStatus && (
-                    <p className="text-xs text-[#6E5A44] dark:text-[#C5A472] pt-1">
-                      {installStatus}
-                    </p>
-                  )}
+                    Baixar Aplicativo (Android APK)
+                  </a>
                 </>
               )}
             </div>
@@ -1644,7 +1618,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.6</span>
+          <span>Veritas v1.3.7</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
