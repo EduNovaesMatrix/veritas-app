@@ -577,6 +577,10 @@ Responda EXATAMENTE neste formato JSON válido:
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
+    const logoSrc = brasaoImg.startsWith('data:')
+      ? brasaoImg
+      : `${window.location.origin}${brasaoImg.startsWith('/') ? '' : '/'}${brasaoImg}`;
+
     const reflexaoHtml = escapeHtml(devotional.reflexao)
       .split('\n\n')
       .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
@@ -607,22 +611,48 @@ Responda EXATAMENTE neste formato JSON válido:
       margin: 0 auto;
       padding: 16px;
     }
-    .header {
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
       border-bottom: 2px solid #8C6D46;
-      padding-bottom: 10px;
-      margin-bottom: 18px;
     }
-    .brand {
-      font-size: 11px;
+    .brand-logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #8C6D46;
+      background: #111;
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 20px;
+      font-weight: bold;
       letter-spacing: 2px;
+      color: #5C4326;
+      margin: 0;
+    }
+    .brand-motto {
+      font-size: 11px;
+      font-style: italic;
+      color: #7A5832;
+      margin: 2px 0 0;
+    }
+    .meta {
+      font-size: 10.5px;
+      letter-spacing: 1.5px;
       text-transform: uppercase;
       color: #7A5832;
       font-family: Arial, sans-serif;
       font-weight: bold;
+      margin-bottom: 4px;
     }
     h1 {
       font-size: 24px;
-      margin: 6px 0 0;
+      margin: 0 0 14px;
       color: #3D2B17;
     }
     blockquote {
@@ -665,10 +695,15 @@ Responda EXATAMENTE neste formato JSON válido:
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand">VERITAS • ${escapeHtml(selectedTheme)} • ${escapeHtml(bibleVersion)}</div>
-    <h1>${escapeHtml(devotional.tema)}</h1>
+  <div class="brand-bar">
+    <img src="${logoSrc}" alt="Escudo Veritas" class="brand-logo" />
+    <div>
+      <p class="brand-name">VERITAS</p>
+      <p class="brand-motto">“Conhecereis a verdade e a verdade vos libertará”</p>
+    </div>
   </div>
+  <div class="meta">${escapeHtml(selectedTheme)} • ${escapeHtml(bibleVersion)}</div>
+  <h1>${escapeHtml(devotional.tema)}</h1>
   <blockquote>${escapeHtml(devotional.textoBiblico)}</blockquote>
   <h3>Contexto</h3>
   <p>${escapeHtml(devotional.contexto)}</p>
@@ -690,7 +725,7 @@ Responda EXATAMENTE neste formato JSON válido:
       printWindow.focus();
       setTimeout(() => {
         printWindow.print();
-      }, 300);
+      }, 450);
     } else {
       window.print();
     }
@@ -1319,7 +1354,7 @@ Responda EXATAMENTE neste formato JSON válido:
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { value: '100', label: 'Normal (100%)' },
-                    { value: '110', label: 'Ampliado (120%)' },
+                    { value: '120', label: 'Ampliado (120%)' },
                     { value: '140', label: 'Grande (140%)' }
                   ].map((opt) => (
                     <button
@@ -1609,7 +1644,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.4</span>
+          <span>Veritas v1.3.6</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
