@@ -38,6 +38,16 @@ const TEMAS_RAPIDOS = [
   'Filhos', 'Ansiedade', 'Perdão', 'Sabedoria'
 ];
 
+const getTemaDoDia = () => {
+  const agora = new Date();
+  const inicioAno = new Date(agora.getFullYear(), 0, 0);
+  const diff = agora - inicioAno;
+  const umDia = 1000 * 60 * 60 * 24;
+  const diaDoAno = Math.floor(diff / umDia);
+  const indice = diaDoAno % TEMAS_RAPIDOS.length;
+  return TEMAS_RAPIDOS[indice];
+};
+
 const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
 
 Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: “O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram” (Mateus 25:40).`;
@@ -180,11 +190,12 @@ export default function App() {
   const [newPhotoCaption, setNewPhotoCaption] = useState('');
   const [showFullProject, setShowFullProject] = useState(false);
 
-  const [selectedTheme, setSelectedTheme] = useState('Palavra do Dia (Hoje)');
+  const [selectedTheme, setSelectedTheme] = useState(() => `${getTemaDoDia()} (Hoje)`);
   const [customThemeInput, setCustomThemeInput] = useState('');
   const [pendingCustomTheme, setPendingCustomTheme] = useState('');
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
+  const autoLoadedRef = useRef(false);
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
     textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32 (NTLH)',
@@ -535,6 +546,16 @@ Responda EXATAMENTE neste formato JSON válido:
       }
     }
   };
+
+  // Carregamento automático diário seguindo a sequência de TEMAS_RAPIDOS
+  useEffect(() => {
+    if (autoLoadedRef.current) return;
+    if (!cloudConnected && !apiKey) return;
+
+    autoLoadedRef.current = true;
+    const temaDeHoje = getTemaDoDia();
+    generateDevotional(temaDeHoje, 'Hoje', false);
+  }, [cloudConnected, apiKey]);
 
   const handleVersionChange = (novaVersao) => {
     setBibleVersion(novaVersao);
@@ -945,7 +966,7 @@ Responda EXATAMENTE neste formato JSON válido:
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
-                  onClick={() => generateDevotional('Palavra do Dia', 'Hoje', false)}
+                  onClick={() => generateDevotional(getTemaDoDia(), 'Hoje', false)}
                   className="px-3.5 py-2 bg-[#6E4E2E] hover:bg-[#5A3F24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" /> Palavra do Dia
@@ -1618,7 +1639,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.3.7</span>
+          <span>Veritas v1.3.8</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
