@@ -18,14 +18,16 @@ import {
   orderBy
 } from 'firebase/firestore';
 
+const BIBLE_VERSIONS = ['NTLH', 'NVI', 'NVT'];
+
 const DEFAULT_PROMPT = `Você é um assistente de estudos bíblicos e devocionais comprometido estritamente com a fé cristã evangélica histórica (66 livros do cânon protestante).
 
 REGRAS INEGOCIÁVEIS:
-1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão solicitada pelo usuário (NTLH ou NVI). Não invente versículos.
+1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão solicitada pelo usuário (NTLH, NVI ou NVT). Não invente versículos.
 2. NÃO REPETIÇÃO ANUAL (365 DIAS): Nunca repita passagens bíblicas ou abordagens já geradas nos últimos 365 dias.
 3. ESTRUTURA FIXA EM 5 BLOCOS:
   - TEMA: Título inspirador e direto.
-  - TEXTO_BIBLICO: Passagem integral na versão escolhida (NTLH ou NVI) com referência.
+  - TEXTO_BIBLICO: Passagem integral na versão escolhida (NTLH, NVI ou NVT) com referência.
   - CONTEXTO: Um único parágrafo fluido explicando o cenário histórico, o personagem e os destinatários (sem listas).
   - DEVOCIONAL: Entre direto na reflexão bíblica (leitura de ~10 minutos), sem rótulos como "Visão devocional".
   - ORACAO: Curta, pessoal e objetiva (3 a 4 linhas).
@@ -210,6 +212,25 @@ const safeSetItem = (key, value) => {
   }
 };
 
+// Normaliza diferentes formatos comuns de Bíblia JSON em português
+const extractVersesFromJson = (bibleJson, bookIdx, chapterNum) => {
+  if (!bibleJson || !Array.isArray(bibleJson)) return [];
+  const bookObj = bibleJson[bookIdx];
+  if (!bookObj) return [];
+  const chapterArr = bookObj.chapters?.[chapterNum - 1];
+  if (!Array.isArray(chapterArr)) return [];
+
+  return chapterArr.map((item, idx) => {
+    if (typeof item === 'string') {
+      return { verse: idx + 1, text: item.trim() };
+    }
+    return {
+      verse: Number(item?.verse || idx + 1),
+      text: String(item?.text || '').trim()
+    };
+  });
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('devocional');
   const [devocionalMode, setDevocionalMode] = useState('palavra'); // 'palavra' | 'biblia'
@@ -239,6 +260,7 @@ export default function App() {
   const [bibleLoading, setBibleLoading] = useState(false);
   const [bibleError, setBibleError] = useState('');
   const bibleTopRef = useRef(null);
+  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /ntlh.json e /nvt.json
 
   const [projectTitle, setProjectTitle] = useState(() => localStorage.getItem('veritas_proj_title') || 'Projeto TOC TOC da Alegria');
   const [projectSubtitle, setProjectSubtitle] = useState(() => localStorage.getItem('veritas_proj_subtitle') || 'Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”)');
@@ -438,25 +460,25 @@ export default function App() {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
   }, [gallery]);
 
-  // Carrega o capítulo da Bíblia (cache local -> API pública bolls.life -> fallback Gemini)
+  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, ntlh.json, nvt.json)
   const loadBibleChapter = async (bookIdx, chapterNum, versionOverride = null) => {
     const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
     const ver = (versionOverride || bibleVersion).toUpperCase();
-    const cacheKey = `veritas_bible_cache_${ver}_${book.id}_${chapterNum}`;
+    const fileKey = ver.toLowerCase(); // 'nvi' | 'ntlh' | 'nvt'
 
     setBibleError('');
     setSelectedVerse(null);
 
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBibleVerses(parsed);
-          return;
-        }
-      } catch {
-        localStorage.removeItem(cacheKey);
+    // 1) Se já carregou o JSON dessa versão na memória, exibe na hora
+    if (localBibleCacheRef.current[fileKey]) {
+      const versesFromMem = extractVersesFromJson(
+        localBibleCacheRef.current[fileKey],
+        bookIdx,
+        chapterNum
+      );
+      if (versesFromMem.length > 0) {
+        setBibleVerses(versesFromMem);
+        return;
       }
     }
 
@@ -464,8 +486,36 @@ export default function App() {
     setBibleVerses([]);
 
     try {
-      // 1) Tenta a API pública bolls.life (suporta NVI / NTLH)
-      const bollsVer = ver === 'NVI' ? 'NVIPT' : 'NTLH';
+      // 2) Tenta carregar o arquivo local /public/nvi.json, /public/ntlh.json ou /public/nvt.json
+      const localRes = await fetch(`/${fileKey}.json`);
+      if (localRes.ok) {
+        const contentType = localRes.headers.get('content-type') || '';
+        if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+          const fullJson = await localRes.json();
+          localBibleCacheRef.current[fileKey] = fullJson;
+          const verses = extractVersesFromJson(fullJson, bookIdx, chapterNum);
+          if (verses.length > 0) {
+            setBibleVerses(verses);
+            setBibleLoading(false);
+            return;
+          }
+        }
+      }
+
+      // 3) Fallback: cache do capítulo no navegador
+      const chapterCacheKey = `veritas_bible_cache_${ver}_${book.id}_${chapterNum}`;
+      const cached = localStorage.getItem(chapterCacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setBibleVerses(parsed);
+          setBibleLoading(false);
+          return;
+        }
+      }
+
+      // 4) Fallback: API pública bolls.life (quando disponível)
+      const bollsVer = ver === 'NVI' ? 'NVIPT' : ver === 'NVT' ? 'NVT' : 'NTLH';
       const bollsRes = await fetch(`https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`);
       if (bollsRes.ok) {
         const data = await bollsRes.json();
@@ -475,47 +525,18 @@ export default function App() {
             text: String(v.text || '').replace(/<[^>]+>/g, '').trim()
           }));
           setBibleVerses(formatted);
-          safeSetItem(cacheKey, JSON.stringify(formatted));
+          safeSetItem(chapterCacheKey, JSON.stringify(formatted));
           setBibleLoading(false);
           return;
         }
       }
 
-      // 2) Fallback: usa a chave Gemini configurada no painel mestre
-      const cleanKey = (apiKey || '').trim();
-      if (cleanKey) {
-        const prompt = `Retorne todos os versículos de ${book.name} capítulo ${chapterNum} na tradução ${ver} em português, fielmente.
-Responda APENAS um JSON válido no formato:
-[{"verse": 1, "text": "..."}, {"verse": 2, "text": "..."}]`;
-
-        const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${cleanKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json' }
-            })
-          }
-        );
-
-        const json = await geminiRes.json();
-        const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
-        const parsed = JSON.parse(cleaned);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBibleVerses(parsed);
-          safeSetItem(cacheKey, JSON.stringify(parsed));
-          setBibleLoading(false);
-          return;
-        }
-      }
-
-      throw new Error('Não foi possível carregar este capítulo no momento.');
+      throw new Error(`Arquivo /public/${fileKey}.json não encontrado.`);
     } catch (err) {
       console.error('Erro ao carregar Bíblia:', err);
-      setBibleError('Não foi possível carregar este capítulo agora. Verifique sua conexão e tente novamente.');
+      setBibleError(
+        `Não foi possível carregar ${book.name} ${chapterNum} (${ver}). Verifique se o arquivo "${fileKey}.json" está salvo dentro da pasta public/.`
+      );
     } finally {
       setBibleLoading(false);
     }
@@ -637,7 +658,9 @@ Responda APENAS um JSON válido no formato:
         const versiculoExemplo =
           versaoAtual === 'NVI'
             ? `“Entregue o seu caminho ao Senhor; confie nele, e ele agirá.” — Salmos 37:5 (NVI)`
-            : `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5 (NTLH)`;
+            : versaoAtual === 'NVT'
+              ? `“Entregue seu caminho ao Senhor; confie nele, e ele o ajudará.” — Salmos 37:5 (NVT)`
+              : `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5 (NTLH)`;
 
         const simulated = {
           tema: `${temaSolicitado}: Confiança Plena na Palavra`,
@@ -1185,7 +1208,7 @@ Responda EXATAMENTE neste formato JSON válido:
         {activeTab === 'devocional' && !isExpired && (
           <div className="space-y-5">
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-4">
-              {/* Linha principal: Palavra do Dia | Bíblia | Versões NTLH / NVI */}
+              {/* Linha principal: Palavra do Dia | Bíblia | Versões NTLH / NVI / NVT */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1216,7 +1239,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
                 <div className="flex items-center gap-1 bg-[#E3D5BE] dark:bg-[#2B2621] p-1 rounded-xl">
                   <span className="text-[11px] font-semibold px-1.5 text-[#5C4326] dark:text-[#D4B483]">Bíblia:</span>
-                  {['NTLH', 'NVI'].map((ver) => (
+                  {BIBLE_VERSIONS.map((ver) => (
                     <button
                       key={ver}
                       onClick={() => handleVersionChange(ver)}
@@ -2060,7 +2083,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.0</span>
+          <span>Veritas v1.4.1</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
