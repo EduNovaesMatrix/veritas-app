@@ -636,10 +636,14 @@ export default function App() {
     const cached = localStorage.getItem(cacheKey);
     if (!isCustom && cached) {
       try {
-        setDevotional(JSON.parse(cached));
-        setSelectedTheme(`${temaSolicitado} (${duracao})`);
-        setPendingCustomTheme('');
-        return;
+        const parsedCache = JSON.parse(cached);
+        if (parsedCache?.textoBiblico && parsedCache?.reflexao) {
+          setDevotional(parsedCache);
+          setSelectedTheme(`${temaSolicitado} (${duracao})`);
+          setPendingCustomTheme('');
+          return;
+        }
+        localStorage.removeItem(cacheKey);
       } catch {
         localStorage.removeItem(cacheKey);
       }
@@ -691,7 +695,7 @@ Duração do Plano: ${duracao}
 Faixa Etária: ${userProfile.faixaEtaria}
 Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${usedHistory.slice(-50).join(', ')}
 
-Responda EXATAMENTE neste formato JSON válido:
+Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos sem deixar nenhum vazio:
 {
   "tema": "...",
   "textoBiblico": "...",
@@ -701,12 +705,12 @@ Responda EXATAMENTE neste formato JSON válido:
 }`;
 
       const modelsToTry = [
-        'gemini-3.5-flash-lite',
-        'gemini-2.0-flash',
-        'gemini-1.5-flash'
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash'
       ];
 
-      let data = null;
+      let normalized = null;
       let lastErrorMsg = '';
 
       for (const modelName of modelsToTry) {
@@ -726,10 +730,37 @@ Responda EXATAMENTE neste formato JSON válido:
 
           const json = await res.json();
           if (res.ok && json?.candidates?.[0]?.content?.parts?.[0]?.text) {
-            data = json;
-            break;
+            const candidateText = json.candidates[0].content.parts[0].text;
+            const cleanedText = candidateText
+              .replace(/```json/gi, '')
+              .replace(/```/g, '')
+              .trim();
+
+            let parsed;
+            try {
+              parsed = JSON.parse(cleanedText);
+            } catch {
+              const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+              if (!jsonMatch) throw new Error('Formato inválido');
+              parsed = JSON.parse(jsonMatch[0]);
+            }
+
+            const candidateNormalized = {
+              tema: parsed.tema || parsed.TEMA || temaSolicitado,
+              textoBiblico: parsed.textoBiblico || parsed.TEXTO_BIBLICO || '',
+              contexto: parsed.contexto || parsed.CONTEXTO || '',
+              reflexao: parsed.reflexao || parsed.devocional || parsed.DEVOCIONAL || '',
+              oracao: parsed.oracao || parsed.ORACAO || ''
+            };
+
+            if (candidateNormalized.textoBiblico && candidateNormalized.reflexao) {
+              normalized = candidateNormalized;
+              break;
+            }
+            lastErrorMsg = 'Resposta incompleta da IA.';
+          } else {
+            lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
           }
-          lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
         } catch (fetchErr) {
           lastErrorMsg = fetchErr.message || 'Erro de conexão';
         }
@@ -737,38 +768,17 @@ Responda EXATAMENTE neste formato JSON válido:
 
       if (currentRequestId !== requestIdRef.current) return;
 
-      if (!data) {
+      if (!normalized) {
         throw new Error(lastErrorMsg || 'Serviço temporariamente congestionado');
       }
 
-      const candidateText = data.candidates[0].content.parts[0].text;
-      const cleanedText = candidateText
-        .replace(/```json/gi, '')
-        .replace(/```/g, '')
-        .trim();
-
-      let parsed;
-      try {
-        parsed = JSON.parse(cleanedText);
-      } catch {
-        const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error('Formato inválido');
-        parsed = JSON.parse(jsonMatch[0]);
-      }
-
-      setDevotional({
-        tema: parsed.tema || temaSolicitado,
-        textoBiblico: parsed.textoBiblico || '',
-        contexto: parsed.contexto || '',
-        reflexao: parsed.reflexao || '',
-        oracao: parsed.oracao || ''
-      });
+      setDevotional(normalized);
       setSelectedTheme(`${temaSolicitado} (${duracao})`);
 
       try {
-        const updatedHistory = [...usedHistory, parsed.textoBiblico || ''].slice(-365);
+        const updatedHistory = [...usedHistory, normalized.textoBiblico].slice(-365);
         safeSetItem('veritas_used_365', JSON.stringify(updatedHistory));
-        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(parsed));
+        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(normalized));
         if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
       } catch {
         // Ignora erro de armazenamento local sem exibir alerta falso
@@ -2083,7 +2093,7 @@ Responda EXATAMENTE neste formato JSON válido:
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.1</span>
+          <span>Veritas v1.4.2</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
