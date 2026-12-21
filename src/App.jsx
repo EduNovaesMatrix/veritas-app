@@ -21,6 +21,7 @@ import {
 
 const BIBLE_READER_VERSIONS = [
   { code: 'NVI', label: 'NVI — Nova Versão Internacional' },
+  { code: 'KJA', label: 'KJA — King James Atualizada' },
   { code: 'AA', label: 'AA — Almeida Atualizada' },
   { code: 'ACF', label: 'ACF — Almeida Corrigida Fiel' },
   { code: 'NTLH', label: 'NTLH — Nova Tradução na Linguagem de Hoje' },
@@ -119,10 +120,20 @@ const BIBLE_BOOKS = [
   { id: 66, name: 'Apocalipse', abbrev: 'ap', chapters: 22, test: 'NT' }
 ];
 
-const getTemaDoDia = () => {
-  const agora = new Date();
-  const inicioAno = new Date(agora.getFullYear(), 0, 0);
-  const diff = agora - inicioAno;
+// Data local (renova exatamente às 00:00 no horário do aparelho)
+const getLocalDateKey = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const getTemaDoDia = (date = new Date()) => {
+  const inicioAno = new Date(date.getFullYear(), 0, 0);
+  const diff =
+    date -
+    inicioAno +
+    (inicioAno.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000;
   const umDia = 1000 * 60 * 60 * 24;
   const diaDoAno = Math.floor(diff / umDia);
   const indice = diaDoAno % TEMAS_RAPIDOS.length;
@@ -287,7 +298,7 @@ export default function App() {
   const [bibleLoading, setBibleLoading] = useState(false);
   const [bibleError, setBibleError] = useState('');
   const bibleTopRef = useRef(null);
-  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /aa.json, /acf.json, etc.
+  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /kja.json, /aa.json, /acf.json, etc.
 
   const [projectTitle, setProjectTitle] = useState(() => localStorage.getItem('veritas_proj_title') || 'Projeto TOC TOC da Alegria');
   const [projectSubtitle, setProjectSubtitle] = useState(() => localStorage.getItem('veritas_proj_subtitle') || 'Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”)');
@@ -332,7 +343,7 @@ export default function App() {
   const [pendingCustomTheme, setPendingCustomTheme] = useState('');
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
-  const autoLoadedRef = useRef(false);
+  const autoLoadedDateRef = useRef('');
   const cloudUsedHistoryRef = useRef([]);
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
@@ -491,7 +502,7 @@ export default function App() {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
   }, [gallery]);
 
-  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, aa.json, acf.json, ntlh.json, nvt.json)
+  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, kja.json, aa.json, acf.json, ntlh.json, nvt.json)
   const loadBibleChapter = async (bookIdx, chapterNum, versionOverride = null) => {
     const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
     const ver = (versionOverride || bibleVersion).toUpperCase();
@@ -542,7 +553,7 @@ export default function App() {
         }
       }
 
-      const bollsMap = { NVI: 'NVIPT', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
+      const bollsMap = { NVI: 'NVIPT', KJA: 'KJA', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
       const bollsVer = bollsMap[ver] || ver;
       const bollsRes = await fetchWithTimeout(
         `https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`,
@@ -652,10 +663,10 @@ export default function App() {
     }
   };
 
-  // Devocional sempre na versão fixa NTLH, compartilhado na nuvem (todos leem o mesmo do dia)
+  // Devocional sempre na versão fixa NTLH, compartilhado na nuvem e renovado às 00:00 (hora local)
   const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false) => {
     const versaoDevocional = 'NTLH';
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateKey();
 
     if (isCustom) {
       const lastCustomDate = localStorage.getItem('veritas_last_custom_date');
@@ -669,7 +680,7 @@ export default function App() {
     const cacheKey = `veritas_cache_${todayStr}_${themeSlug}_${versaoDevocional}`;
     const cloudDocId = `${todayStr}_${themeSlug}`;
 
-    // 1) Cache local (instantâneo)
+    // 1) Cache local (instantâneo; se o usuário clicar no tema do dia, abre o mesmo)
     if (!isCustom) {
       const cached = localStorage.getItem(cacheKey);
       if (cached) {
@@ -693,7 +704,7 @@ export default function App() {
     setPendingCustomTheme('');
 
     try {
-      // 2) Busca na nuvem (Firebase Firestore) — se alguém já gerou hoje, todos leem o mesmo na hora
+      // 2) Busca na nuvem (Firebase Firestore) — garante que todos leiam o mesmo devocional do dia
       if (!isCustom) {
         try {
           const dailyRef = doc(db, 'veritas_daily', cloudDocId);
@@ -878,14 +889,33 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
     }
   };
 
-  // Carregamento automático diário seguindo a sequência de TEMAS_RAPIDOS
+  // Carregamento automático diário às 00:00 (horário local) seguindo a sequência de TEMAS_RAPIDOS
   useEffect(() => {
-    if (autoLoadedRef.current) return;
     if (!cloudConnected && !apiKey) return;
+    const hoje = getLocalDateKey();
+    if (autoLoadedDateRef.current !== hoje) {
+      autoLoadedDateRef.current = hoje;
+      generateDevotional(getTemaDoDia(), 'Hoje', false);
+    }
 
-    autoLoadedRef.current = true;
-    const temaDeHoje = getTemaDoDia();
-    generateDevotional(temaDeHoje, 'Hoje', false);
+    // Agenda renovação automática para a próxima meia-noite (00:00:05) se o app ficar aberto
+    const agora = new Date();
+    const proximaMeiaNoite = new Date(
+      agora.getFullYear(),
+      agora.getMonth(),
+      agora.getDate() + 1,
+      0,
+      0,
+      5
+    );
+    const msAteMeiaNoite = Math.max(proximaMeiaNoite.getTime() - agora.getTime(), 10000);
+    const timer = setTimeout(() => {
+      const novoDia = getLocalDateKey();
+      autoLoadedDateRef.current = novoDia;
+      generateDevotional(getTemaDoDia(), 'Hoje', false);
+    }, msAteMeiaNoite);
+
+    return () => clearTimeout(timer);
   }, [cloudConnected, apiKey]);
 
   const copyText = (text, label = 'Copiado!') => {
@@ -1327,17 +1357,26 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
               {devocionalMode === 'palavra' ? (
                 <>
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">Temas Rápidos</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
+                      Temas Rápidos (Hoje: {getTemaDoDia()})
+                    </p>
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {TEMAS_RAPIDOS.map((tema) => (
-                        <button
-                          key={tema}
-                          onClick={() => generateDevotional(tema, 'Hoje', false)}
-                          className="py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832] transition text-center truncate"
-                        >
-                          {tema}
-                        </button>
-                      ))}
+                      {TEMAS_RAPIDOS.map((tema) => {
+                        const isTodayTheme = tema === getTemaDoDia();
+                        return (
+                          <button
+                            key={tema}
+                            onClick={() => generateDevotional(tema, 'Hoje', false)}
+                            className={`py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border transition text-center truncate ${
+                              isTodayTheme
+                                ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                                : 'border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832]'
+                            }`}
+                          >
+                            {tema}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2174,7 +2213,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.5</span>
+          <span>Veritas v1.4.6</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
