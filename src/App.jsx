@@ -33,14 +33,14 @@ const DEFAULT_PROMPT = `Você é um assistente de estudos bíblicos e devocionai
 REGRAS INEGOCIÁVEIS:
 1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão NTLH (Nova Tradução na Linguagem de Hoje). Não invente versículos.
 2. NÃO REPETIÇÃO ANUAL (365 DIAS): Nunca repita passagens bíblicas ou abordagens já geradas nos últimos 365 dias.
-3. ESTRUTURA FIXA EM 5 BLOCOS:
-  - TEMA: Título inspirador e direto.
+3. LINGUAGEM SIMPLES E PRÁTICA: Escreva de forma clara, simples, acolhedora e fácil de entender por qualquer pessoa no dia a dia. Evite palavras difíceis, termos acadêmicos ou jargões teológicos complexos. Se precisar citar alguma ideia mais profunda, explique com exemplos práticos da vida cotidiana.
+4. ESTRUTURA FIXA EM 5 BLOCOS:
+  - TEMA: Título inspirador, simples e direto.
   - TEXTO_BIBLICO: Passagem integral na versão NTLH com referência.
-  - CONTEXTO: Um único parágrafo fluido explicando o cenário histórico, o personagem e os destinatários (sem listas).
-  - DEVOCIONAL: Entre direto na reflexão bíblica (leitura de ~10 minutos), sem rótulos como "Visão devocional".
-  - ORACAO: Curta, pessoal e objetiva (3 a 4 linhas).
-4. RECURSOS OPCIONAIS: Traga curiosidades históricas ou citações de escritores cristãos evangélicos de fé confessa apenas quando enriquecerem o estudo. Evite debates doutrinários, a menos que o usuário peça explicitamente um tema polêmico.
-5. FAIXA ETÁRIA: Adapte rigorosamente a linguagem para Criança (até 10 anos), Adolescente (11-17 anos) ou Adulto (18+ anos).`;
+  - CONTEXTO: Um único parágrafo fluido e fácil de ler explicando quem falou, para quem e o que estava acontecendo (sem listas).
+  - DEVOCIONAL: Entre direto na reflexão bíblica (leitura de ~10 minutos), usando frases claras, exemplos reais e sem rótulos como "Visão devocional".
+  - ORACAO: Curta, pessoal, sincera e objetiva (3 a 4 linhas).
+5. FAIXA ETÁRIA: Adapte rigorosamente a linguagem para Criança (até 10 anos), Adolescente (11-17 anos) ou Adulto (18+ anos), sempre mantendo a leitura leve e acessível.`;
 
 const TEMAS_RAPIDOS = [
   'Fé', 'Família', 'Medo', 'Tristeza',
@@ -269,8 +269,7 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 35000) => {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('devocional');
-  const [devocionalMode, setDevocionalMode] = useState('palavra'); // 'palavra' | 'biblia'
+  const [activeTab, setActiveTab] = useState('devocional'); // 'devocional' | 'biblia' | 'projeto' | 'config' | 'master'
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('veritas_dark') === 'true');
   const [zoomLevel, setZoomLevel] = useState(() => localStorage.getItem('veritas_zoom') || '100');
   const [logoClicks, setLogoClicks] = useState(0);
@@ -348,9 +347,9 @@ export default function App() {
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
     textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32',
-    contexto: 'Jesus falava no pátio do Templo em Jerusalém durante a Festa dos Tabernáculos a um grupo de judeus que havia começado a crer em suas palavras, mas que ainda carregava o orgulho de sua descendência religiosa e não percebia a escravidão espiritual causada pelo pecado.',
-    reflexao: 'Muitas vezes confundimos conhecer informações sobre Deus com caminhar diariamente na verdade de Cristo. Jesus deixa claro que a verdadeira liberdade não nasce de uma leitura apressada, mas da permanência contínua em seus ensinamentos.\n\nQuando a Palavra de Deus se torna o nosso alimento diário, ela expõe as mentiras da ansiedade, do medo e da autossuficiência que tentam aprisionar a nossa mente. Permanecer na Palavra é permitir que Cristo molde nossas decisões, acalme nossas emoções e nos conduza com firmeza mesmo em dias nublados.\n\nReserve estes minutos para silenciar as preocupações externas e permitir que a verdade do Evangelho traga descanso e direção clara para o seu dia.',
-    oracao: 'Senhor Jesus, obrigado pela Tua Palavra que ilumina os meus passos. Ajuda-me a permanecer firme nos Teus ensinamentos hoje, libertando o meu coração de todo medo e engano. Em Teu nome, amém.'
+    contexto: 'Jesus estava conversando com um grupo de pessoas no pátio do Templo, em Jerusalém. Algumas delas tinham começado a acreditar nele, mas ainda achavam que só por seguirem tradições antigas já estavam livres de todo problema espiritual.',
+    reflexao: 'Às vezes achamos que conhecer informações sobre Deus é o mesmo que caminhar com Ele todos os dias. Mas Jesus mostra que a verdadeira liberdade vem de colocar em prática, aos poucos, o que Ele nos ensina.\n\nQuando lemos a Bíblia e tentamos viver o que ela diz, nossa mente fica mais leve. A ansiedade, o medo e a vontade de controlar tudo perdem força, porque passamos a confiar em um Deus que cuida de nós.\n\nTire estes minutos de pausa para respirar fundo, deixar as preocupações de lado por um instante e deixar a Palavra de Deus trazer paz e direção simples para o seu dia.',
+    oracao: 'Senhor Jesus, obrigado pela Tua Palavra que me guia. Me ajuda a colocar em prática o que aprendi hoje e a descansar o meu coração em Ti. Em Teu nome, amém.'
   });
   const [userNotes, setUserNotes] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
@@ -586,10 +585,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (devocionalMode === 'biblia') {
+    if (activeTab === 'biblia') {
       loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion);
     }
-  }, [devocionalMode, bibleBookIndex, bibleChapter, bibleVersion]);
+  }, [activeTab, bibleBookIndex, bibleChapter, bibleVersion]);
 
   const scrollToVerse = (verseNum) => {
     setSelectedVerse(verseNum);
@@ -738,11 +737,11 @@ export default function App() {
         if (currentRequestId !== requestIdRef.current) return;
 
         const simulated = {
-          tema: `${temaSolicitado}: Confiança Plena na Palavra`,
+          tema: `${temaSolicitado}: Confiar em Deus no dia a dia`,
           textoBiblico: `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5`,
-          contexto: `O rei Davi escreveu este salmo já em idade avançada, instruindo o povo de Israel a não se abalar diante das pressões da vida, lembrando que Deus permanece fiel àqueles que descansam em suas promessas.`,
-          reflexao: `Quando enfrentamos questões ligadas a ${temaSolicitado.toLowerCase()}, nossa tendência natural é tentar resolver tudo com a força do nosso próprio braço. Contudo, a Escritura nos convida a entregar o controle ao Senhor.\n\nEste estudo nos lembra que a paz de Deus guarda o nosso coração quando colocamos nossa confiança inteiramente em Cristo. Separe um momento para meditar em como Deus já cuidou de você até aqui e entregue a Ele cada detalhe deste dia.`,
-          oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} em minha vida. Renova a minha fé e guia meus passos segundo a Tua vontade. Em nome de Jesus, amém.`
+          contexto: `O rei Davi já era idoso quando escreveu este salmo. Ele queria ensinar o povo a não perder a paz por causa dos problemas da vida, lembrando que Deus cuida de quem confia Nele.`,
+          reflexao: `Quando passamos por momentos ligados a ${temaSolicitado.toLowerCase()}, nossa vontade costuma ser resolver tudo sozinhos e do nosso jeito. Mas a Bíblia nos lembra que não precisamos carregar esse peso sozinhos.\n\nConfiar em Deus não é fingir que os problemas não existem, mas saber que Ele está junto com a gente em cada passo. Reserve um tempinho hoje para lembrar de coisas boas que Deus já fez por você e entregue nas mãos Dele o que está tirando a sua paz.`,
+          oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} na minha vida. Me dá paz, força e direção para viver este dia confiando em Ti. Em nome de Jesus, amém.`
         };
         setDevotional(simulated);
         setSelectedTheme(`${temaSolicitado} (${duracao})`);
@@ -767,6 +766,7 @@ Tema Obrigatório: ${temaSolicitado}
 Versão Bíblica Obrigatória: ${versaoDevocional}
 Duração do Plano: ${duracao}
 Faixa Etária: ${userProfile.faixaEtaria}
+Estilo de escrita: Use linguagem SIMPLES, clara, acolhedora e do dia a dia, sem palavras difíceis ou termos teológicos complicados. Mantenha o tamanho de leitura de aproximadamente 10 minutos.
 Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${mergedHistory.slice(-60).join(', ')}
 
 Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos sem deixar nenhum vazio:
@@ -1232,6 +1232,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
           </button>
         </div>
 
+        {/* Barra superior: Devocional / Bíblia / Projeto / Ajustes */}
         <nav className="max-w-3xl mx-auto px-2 sm:px-4 flex gap-1 border-t border-[#E2D6C3] dark:border-[#26221E]">
           <button
             onClick={() => setActiveTab('devocional')}
@@ -1242,6 +1243,16 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
             }`}
           >
             <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Devocional
+          </button>
+          <button
+            onClick={() => setActiveTab('biblia')}
+            className={`flex-1 py-2.5 px-1 text-[11px] sm:text-sm font-semibold flex items-center justify-center gap-1 border-b-2 transition whitespace-nowrap ${
+              activeTab === 'biblia'
+                ? 'border-[#7A5832] text-[#5C4326] dark:border-[#D4B483] dark:text-[#D4B483]'
+                : 'border-transparent opacity-70 hover:opacity-100'
+            }`}
+          >
+            <Book className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> Bíblia
           </button>
           <button
             onClick={() => setActiveTab('projeto')}
@@ -1324,410 +1335,386 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
         {activeTab === 'devocional' && !isExpired && (
           <div className="space-y-5">
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-4">
-              {/* Linha principal: Palavra do Dia | Bíblia */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setDevocionalMode('palavra');
-                      generateDevotional(getTemaDoDia(), 'Hoje', false);
-                    }}
-                    className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition border ${
-                      devocionalMode === 'palavra'
-                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
-                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
-                    }`}
-                  >
-                    <Sparkles className="w-4 h-4 shrink-0" /> Palavra do Dia
-                  </button>
+                <button
+                  onClick={() => generateDevotional(getTemaDoDia(), 'Hoje', false)}
+                  className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition border bg-[#6E4E2E] text-white border-[#6E4E2E] hover:bg-[#593E24]"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" /> Palavra do Dia
+                </button>
+              </div>
 
-                  <button
-                    onClick={() => setDevocionalMode('biblia')}
-                    className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-sm transition border ${
-                      devocionalMode === 'biblia'
-                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
-                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
-                    }`}
-                  >
-                    <Book className="w-4 h-4 shrink-0" /> Bíblia
-                  </button>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
+                  Temas Rápidos (Hoje: {getTemaDoDia()})
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  {TEMAS_RAPIDOS.map((tema) => {
+                    const isTodayTheme = tema === getTemaDoDia();
+                    return (
+                      <button
+                        key={tema}
+                        onClick={() => generateDevotional(tema, 'Hoje', false)}
+                        className={`py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border transition text-center truncate ${
+                          isTodayTheme
+                            ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                            : 'border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832]'
+                        }`}
+                      >
+                        {tema}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {devocionalMode === 'palavra' ? (
-                <>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
-                      Temas Rápidos (Hoje: {getTemaDoDia()})
-                    </p>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {TEMAS_RAPIDOS.map((tema) => {
-                        const isTodayTheme = tema === getTemaDoDia();
-                        return (
-                          <button
-                            key={tema}
-                            onClick={() => generateDevotional(tema, 'Hoje', false)}
-                            className={`py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border transition text-center truncate ${
-                              isTodayTheme
-                                ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
-                                : 'border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832]'
-                            }`}
-                          >
-                            {tema}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
-                      Tema Exclusivo (1 geração livre por dia)
-                    </p>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={customThemeInput}
-                        onChange={(e) => setCustomThemeInput(e.target.value)}
-                        placeholder="Ex: Paciência no lar, Salmo 23..."
-                        className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                      />
-                      <button
-                        onClick={() => {
-                          if (customThemeInput.trim()) setPendingCustomTheme(customThemeInput.trim());
-                        }}
-                        className="px-4 py-2 bg-[#5C4326] text-white rounded-xl text-xs sm:text-sm font-semibold shrink-0"
-                      >
-                        Estudar
-                      </button>
-                    </div>
-
-                    {pendingCustomTheme && (
-                      <div className="mt-3 p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] space-y-2">
-                        <p className="text-xs font-semibold">
-                          Estudar “{pendingCustomTheme}” por quanto tempo?
-                        </p>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {['Apenas Hoje', 'Semana (7 dias)', 'Mês (30 dias)'].map((opt) => (
-                            <button
-                              key={opt}
-                              onClick={() => generateDevotional(pendingCustomTheme, opt, true)}
-                              className="px-2 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#6E4E2E] text-white hover:bg-[#573D23] text-center"
-                            >
-                              {opt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* ÍNDICE DA BÍBLIA: VERSÃO -> LIVRO -> CAPÍTULO -> VERSÍCULO */
-                <div className="space-y-2.5 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                      Versão da Bíblia
-                    </label>
-                    <select
-                      value={bibleVersion}
-                      onChange={(e) => setBibleVersion(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                    >
-                      {BIBLE_READER_VERSIONS.map((v) => (
-                        <option key={v.code} value={v.code}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                        Livro
-                      </label>
-                      <select
-                        value={bibleBookIndex}
-                        onChange={(e) => {
-                          setBibleBookIndex(Number(e.target.value));
-                          setBibleChapter(1);
-                        }}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                      >
-                        <optgroup label="Antigo Testamento">
-                          {BIBLE_BOOKS.map((b, idx) =>
-                            b.test === 'AT' ? (
-                              <option key={b.id} value={idx}>
-                                {b.name}
-                              </option>
-                            ) : null
-                          )}
-                        </optgroup>
-                        <optgroup label="Novo Testamento">
-                          {BIBLE_BOOKS.map((b, idx) =>
-                            b.test === 'NT' ? (
-                              <option key={b.id} value={idx}>
-                                {b.name}
-                              </option>
-                            ) : null
-                          )}
-                        </optgroup>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                        Capítulo
-                      </label>
-                      <select
-                        value={bibleChapter}
-                        onChange={(e) => setBibleChapter(Number(e.target.value))}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                      >
-                        {Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((num) => (
-                          <option key={num} value={num}>
-                            Capítulo {num}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                        Ir para Versículo
-                      </label>
-                      <select
-                        value={selectedVerse || ''}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          if (val) scrollToVerse(val);
-                        }}
-                        disabled={bibleVerses.length === 0}
-                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] disabled:opacity-50"
-                      >
-                        <option value="">Todos ({bibleVerses.length})</option>
-                        {bibleVerses.map((v) => (
-                          <option key={v.verse} value={v.verse}>
-                            Versículo {v.verse}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
+                  Tema Exclusivo (1 geração livre por dia)
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customThemeInput}
+                    onChange={(e) => setCustomThemeInput(e.target.value)}
+                    placeholder="Ex: Paciência no lar, Salmo 23..."
+                    className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  />
+                  <button
+                    onClick={() => {
+                      if (customThemeInput.trim()) setPendingCustomTheme(customThemeInput.trim());
+                    }}
+                    className="px-4 py-2 bg-[#5C4326] text-white rounded-xl text-xs sm:text-sm font-semibold shrink-0"
+                  >
+                    Estudar
+                  </button>
                 </div>
-              )}
-            </section>
 
-            {devocionalMode === 'palavra' ? (
-              <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read">
-                {loading ? (
-                  <div className="py-16 text-center space-y-3">
-                    <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
-                    <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra (NTLH)...</p>
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
-                      <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                        {selectedTheme} • Leitura ~10 min
-                      </span>
-                      <h2
-                        style={readingStyles.title}
-                        className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 break-words"
-                      >
-                        {devotional.tema}
-                      </h2>
-                    </div>
-
-                    <blockquote
-                      style={readingStyles.verse}
-                      className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words"
-                    >
-                      {devotional.textoBiblico}{' '}
-                      <span className="not-italic font-sans-ui text-xs font-bold text-[#8C6D46] dark:text-[#D4B483]">
-                        (NTLH)
-                      </span>
-                    </blockquote>
-
-                    <div>
-                      <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
-                        Contexto
-                      </h3>
-                      <p
-                        style={readingStyles.body}
-                        className="text-left sm:text-justify break-words"
-                      >
-                        {devotional.contexto}
-                      </p>
-                    </div>
-
-                    <div
-                      style={readingStyles.body}
-                      className="space-y-4 text-left sm:text-justify break-words"
-                    >
-                      {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
-                        <p key={idx}>{paragrafo}</p>
+                {pendingCustomTheme && (
+                  <div className="mt-3 p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] space-y-2">
+                    <p className="text-xs font-semibold">
+                      Estudar “{pendingCustomTheme}” por quanto tempo?
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {['Apenas Hoje', 'Semana (7 dias)', 'Mês (30 dias)'].map((opt) => (
+                        <button
+                          key={opt}
+                          onClick={() => generateDevotional(pendingCustomTheme, opt, true)}
+                          className="px-2 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#6E4E2E] text-white hover:bg-[#573D23] text-center"
+                        >
+                          {opt}
+                        </button>
                       ))}
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-[#F4ECE0]/70 dark:bg-[#26211D]/70 border border-[#E2D4BC] dark:border-[#332C26]">
-                      <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1">
-                        Oração
-                      </h3>
-                      <p
-                        style={readingStyles.body}
-                        className="italic break-words"
-                      >
-                        {devotional.oracao}
-                      </p>
-                    </div>
-
-                    <div className="pt-4 border-t border-[#E5D9C3] dark:border-[#2F2923] font-sans-ui">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-2">
-                        Minhas Anotações e Experiências com Deus
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={userNotes}
-                        onChange={(e) => setUserNotes(e.target.value)}
-                        placeholder="Escreva aqui o que Deus falou ao seu coração hoje ou seus pedidos de oração (sairá junto ao gerar o PDF)..."
-                        className="w-full p-3 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#38312A] bg-[#FAF6EE] dark:bg-[#161412] focus:outline-none print:hidden"
-                      />
-                      {userNotes.trim() && (
-                        <div className="hidden print:block whitespace-pre-line text-sm leading-relaxed">
-                          {userNotes}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
-                      <button
-                        onClick={shareWhatsApp}
-                        className="w-full sm:w-auto px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <Share2 className="w-4 h-4 shrink-0" /> Compartilhar no WhatsApp
-                      </button>
-                      <button
-                        onClick={() =>
-                          copyText(
-                            `${devotional.tema}\n\n${devotional.textoBiblico} (NTLH)\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}${userNotes.trim() ? `\n\nMinhas Anotações:\n${userNotes.trim()}` : ''}`,
-                            'Devocional copiado!'
-                          )
-                        }
-                        className="w-full sm:w-auto px-4 py-2.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <Copy className="w-4 h-4 shrink-0" /> {copiedMsg || 'Copiar Texto'}
-                      </button>
-                      <button
-                        onClick={handleGeneratePdf}
-                        className="w-full sm:w-auto px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
-                      >
-                        <FileText className="w-4 h-4 shrink-0" /> Gerar PDF
-                      </button>
                     </div>
                   </div>
                 )}
-              </article>
-            ) : (
-              /* LEITOR DA BÍBLIA COMPLETA COM SETAS ANTERIOR / PRÓXIMA PÁGINA */
-              <article
-                ref={bibleTopRef}
-                className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read"
-              >
-                <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
+              </div>
+            </section>
+
+            <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read">
+              {loading ? (
+                <div className="py-16 text-center space-y-3">
+                  <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
+                  <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra (NTLH)...</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
                     <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                      Bíblia Sagrada • {bibleVersion}
+                      {selectedTheme} • Leitura ~10 min
                     </span>
                     <h2
                       style={readingStyles.title}
-                      className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-0.5"
+                      className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 break-words"
                     >
-                      {currentBook.name} {bibleChapter}
+                      {devotional.tema}
                     </h2>
                   </div>
 
-                  <button
-                    onClick={() => {
-                      const textoCompleto = bibleVerses
-                        .map((v) => `${v.verse}. ${v.text}`)
-                        .join('\n');
-                      copyText(
-                        `${currentBook.name} ${bibleChapter} (${bibleVersion})\n\n${textoCompleto}`,
-                        'Capítulo copiado!'
-                      );
-                    }}
-                    disabled={bibleVerses.length === 0}
-                    className="px-3 py-1.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-lg text-xs font-sans-ui font-semibold flex items-center gap-1.5 disabled:opacity-40"
+                  <blockquote
+                    style={readingStyles.verse}
+                    className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words"
                   >
-                    <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copiar'}
-                  </button>
-                </div>
+                    {devotional.textoBiblico}{' '}
+                    <span className="not-italic font-sans-ui text-xs font-bold text-[#8C6D46] dark:text-[#D4B483]">
+                      (NTLH)
+                    </span>
+                  </blockquote>
 
-                {bibleLoading ? (
-                  <div className="py-16 text-center space-y-3">
-                    <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
-                    <p className="text-sm italic opacity-80">
-                      Carregando {currentBook.name} {bibleChapter} ({bibleVersion})...
+                  <div>
+                    <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
+                      Contexto
+                    </h3>
+                    <p
+                      style={readingStyles.body}
+                      className="text-left sm:text-justify break-words"
+                    >
+                      {devotional.contexto}
                     </p>
                   </div>
-                ) : bibleError ? (
-                  <div className="py-10 text-center space-y-3 font-sans-ui">
-                    <p className="text-sm text-amber-700 dark:text-amber-400">{bibleError}</p>
-                    <button
-                      onClick={() => loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)}
-                      className="px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold"
-                    >
-                      Tentar Novamente
-                    </button>
-                  </div>
-                ) : (
-                  <div style={readingStyles.body} className="space-y-3 text-left sm:text-justify">
-                    {bibleVerses.map((v) => (
-                      <p
-                        key={v.verse}
-                        id={`bible-verse-${v.verse}`}
-                        onClick={() => setSelectedVerse(v.verse === selectedVerse ? null : v.verse)}
-                        className={`rounded-lg px-2 py-1 -mx-2 transition cursor-pointer ${
-                          selectedVerse === v.verse
-                            ? 'bg-[#EFE2C6] dark:bg-[#32291F]'
-                            : 'hover:bg-[#F4ECE0]/60 dark:hover:bg-[#26211D]/60'
-                        }`}
-                      >
-                        <sup className="font-sans-ui font-bold text-[#8C6D46] dark:text-[#D4B483] mr-1.5 text-xs">
-                          {v.verse}
-                        </sup>
-                        {v.text}
-                      </p>
+
+                  <div
+                    style={readingStyles.body}
+                    className="space-y-4 text-left sm:text-justify break-words"
+                  >
+                    {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
+                      <p key={idx}>{paragrafo}</p>
                     ))}
                   </div>
-                )}
 
-                {/* SETAS DE NAVEGAÇÃO: PÁGINA ANTERIOR / PRÓXIMA PÁGINA */}
-                <div className="mt-8 pt-5 border-t border-[#E5D9C3] dark:border-[#2F2923] flex items-center justify-between gap-3 font-sans-ui">
-                  <button
-                    onClick={goPrevChapter}
-                    disabled={isFirstChapter}
-                    className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[#C9B99F] dark:border-[#3A332C] bg-[#FAF6EE] dark:bg-[#26211D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 hover:border-[#7A5832] transition"
+                  <div className="p-4 rounded-xl bg-[#F4ECE0]/70 dark:bg-[#26211D]/70 border border-[#E2D4BC] dark:border-[#332C26]">
+                    <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1">
+                      Oração
+                    </h3>
+                    <p
+                      style={readingStyles.body}
+                      className="italic break-words"
+                    >
+                      {devotional.oracao}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 border-t border-[#E5D9C3] dark:border-[#2F2923] font-sans-ui">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-2">
+                      Minhas Anotações e Experiências com Deus
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={userNotes}
+                      onChange={(e) => setUserNotes(e.target.value)}
+                      placeholder="Escreva aqui o que Deus falou ao seu coração hoje ou seus pedidos de oração (sairá junto ao gerar o PDF)..."
+                      className="w-full p-3 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#38312A] bg-[#FAF6EE] dark:bg-[#161412] focus:outline-none print:hidden"
+                    />
+                    {userNotes.trim() && (
+                      <div className="hidden print:block whitespace-pre-line text-sm leading-relaxed">
+                        {userNotes}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 pt-2 font-sans-ui print:hidden">
+                    <button
+                      onClick={shareWhatsApp}
+                      className="w-full sm:w-auto px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" /> Compartilhar no WhatsApp
+                    </button>
+                    <button
+                      onClick={() =>
+                        copyText(
+                          `${devotional.tema}\n\n${devotional.textoBiblico} (NTLH)\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}${userNotes.trim() ? `\n\nMinhas Anotações:\n${userNotes.trim()}` : ''}`,
+                          'Devocional copiado!'
+                        )
+                      }
+                      className="w-full sm:w-auto px-4 py-2.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                    >
+                      <Copy className="w-4 h-4 shrink-0" /> {copiedMsg || 'Copiar Texto'}
+                    </button>
+                    <button
+                      onClick={handleGeneratePdf}
+                      className="w-full sm:w-auto px-4 py-2.5 bg-[#6E4E2E] hover:bg-[#593E24] text-white rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2"
+                    >
+                      <FileText className="w-4 h-4 shrink-0" /> Gerar PDF
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          </div>
+        )}
+
+        {/* ABA BÍBLIA INDEPENDENTE */}
+        {activeTab === 'biblia' && (
+          <div className="space-y-5">
+            <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                  Versão da Bíblia
+                </label>
+                <select
+                  value={bibleVersion}
+                  onChange={(e) => setBibleVersion(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                >
+                  {BIBLE_READER_VERSIONS.map((v) => (
+                    <option key={v.code} value={v.code}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                    Livro
+                  </label>
+                  <select
+                    value={bibleBookIndex}
+                    onChange={(e) => {
+                      setBibleBookIndex(Number(e.target.value));
+                      setBibleChapter(1);
+                    }}
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                   >
-                    <ChevronLeft className="w-4 h-4 shrink-0" /> Anterior
-                  </button>
+                    <optgroup label="Antigo Testamento">
+                      {BIBLE_BOOKS.map((b, idx) =>
+                        b.test === 'AT' ? (
+                          <option key={b.id} value={idx}>
+                            {b.name}
+                          </option>
+                        ) : null
+                      )}
+                    </optgroup>
+                    <optgroup label="Novo Testamento">
+                      {BIBLE_BOOKS.map((b, idx) =>
+                        b.test === 'NT' ? (
+                          <option key={b.id} value={idx}>
+                            {b.name}
+                          </option>
+                        ) : null
+                      )}
+                    </optgroup>
+                  </select>
+                </div>
 
-                  <span className="text-[11px] sm:text-xs font-semibold opacity-70 text-center">
-                    {currentBook.name} {bibleChapter}/{currentBook.chapters}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                    Capítulo
+                  </label>
+                  <select
+                    value={bibleChapter}
+                    onChange={(e) => setBibleChapter(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  >
+                    {Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((num) => (
+                      <option key={num} value={num}>
+                        Capítulo {num}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                    Ir para Versículo
+                  </label>
+                  <select
+                    value={selectedVerse || ''}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (val) scrollToVerse(val);
+                    }}
+                    disabled={bibleVerses.length === 0}
+                    className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] disabled:opacity-50"
+                  >
+                    <option value="">Todos ({bibleVerses.length})</option>
+                    {bibleVerses.map((v) => (
+                      <option key={v.verse} value={v.verse}>
+                        Versículo {v.verse}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <article
+              ref={bibleTopRef}
+              className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read"
+            >
+              <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
+                    Bíblia Sagrada • {bibleVersion}
                   </span>
-
-                  <button
-                    onClick={goNextChapter}
-                    disabled={isLastChapter}
-                    className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#6E4E2E] hover:bg-[#593E24] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
+                  <h2
+                    style={readingStyles.title}
+                    className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-0.5"
                   >
-                    Próxima <ChevronRight className="w-4 h-4 shrink-0" />
+                    {currentBook.name} {bibleChapter}
+                  </h2>
+                </div>
+
+                <button
+                  onClick={() => {
+                    const textoCompleto = bibleVerses
+                      .map((v) => `${v.verse}. ${v.text}`)
+                      .join('\n');
+                    copyText(
+                      `${currentBook.name} ${bibleChapter} (${bibleVersion})\n\n${textoCompleto}`,
+                      'Capítulo copiado!'
+                    );
+                  }}
+                  disabled={bibleVerses.length === 0}
+                  className="px-3 py-1.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-lg text-xs font-sans-ui font-semibold flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copiar'}
+                </button>
+              </div>
+
+              {bibleLoading ? (
+                <div className="py-16 text-center space-y-3">
+                  <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
+                  <p className="text-sm italic opacity-80">
+                    Carregando {currentBook.name} {bibleChapter} ({bibleVersion})...
+                  </p>
+                </div>
+              ) : bibleError ? (
+                <div className="py-10 text-center space-y-3 font-sans-ui">
+                  <p className="text-sm text-amber-700 dark:text-amber-400">{bibleError}</p>
+                  <button
+                    onClick={() => loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)}
+                    className="px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold"
+                  >
+                    Tentar Novamente
                   </button>
                 </div>
-              </article>
-            )}
+              ) : (
+                <div style={readingStyles.body} className="space-y-3 text-left sm:text-justify">
+                  {bibleVerses.map((v) => (
+                    <p
+                      key={v.verse}
+                      id={`bible-verse-${v.verse}`}
+                      onClick={() => setSelectedVerse(v.verse === selectedVerse ? null : v.verse)}
+                      className={`rounded-lg px-2 py-1 -mx-2 transition cursor-pointer ${
+                        selectedVerse === v.verse
+                          ? 'bg-[#EFE2C6] dark:bg-[#32291F]'
+                          : 'hover:bg-[#F4ECE0]/60 dark:hover:bg-[#26211D]/60'
+                      }`}
+                    >
+                      <sup className="font-sans-ui font-bold text-[#8C6D46] dark:text-[#D4B483] mr-1.5 text-xs">
+                        {v.verse}
+                      </sup>
+                      {v.text}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {/* SETAS DE NAVEGAÇÃO: PÁGINA ANTERIOR / PRÓXIMA PÁGINA */}
+              <div className="mt-8 pt-5 border-t border-[#E5D9C3] dark:border-[#2F2923] flex items-center justify-between gap-3 font-sans-ui">
+                <button
+                  onClick={goPrevChapter}
+                  disabled={isFirstChapter}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[#C9B99F] dark:border-[#3A332C] bg-[#FAF6EE] dark:bg-[#26211D] text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 hover:border-[#7A5832] transition"
+                >
+                  <ChevronLeft className="w-4 h-4 shrink-0" /> Anterior
+                </button>
+
+                <span className="text-[11px] sm:text-xs font-semibold opacity-70 text-center">
+                  {currentBook.name} {bibleChapter}/{currentBook.chapters}
+                </span>
+
+                <button
+                  onClick={goNextChapter}
+                  disabled={isLastChapter}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#6E4E2E] hover:bg-[#593E24] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 transition"
+                >
+                  Próxima <ChevronRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
+            </article>
           </div>
         )}
 
@@ -2213,7 +2200,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.6</span>
+          <span>Veritas v1.4.7</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
