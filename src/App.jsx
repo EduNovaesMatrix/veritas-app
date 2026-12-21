@@ -42,10 +42,57 @@ REGRAS INEGOCIÁVEIS:
   - ORACAO: Curta, pessoal, sincera e objetiva (3 a 4 linhas).
 5. FAIXA ETÁRIA: Adapte rigorosamente a linguagem para Criança (até 10 anos), Adolescente (11-17 anos) ou Adulto (18+ anos), sempre mantendo a leitura leve e acessível.`;
 
+// Atalhos rápidos na tela
 const TEMAS_RAPIDOS = [
   'Fé', 'Família', 'Medo', 'Tristeza',
   'Finanças', 'Saúde', 'Promessas', 'Casamento',
   'Filhos', 'Ansiedade', 'Perdão', 'Sabedoria'
+];
+
+// Banco amplo de temas variados para a Palavra do Dia (todos leem o mesmo tema sorteado pela data)
+const TEMAS_DIARIOS = [
+  'O Amor de Deus',
+  'O Nascimento de Jesus',
+  'Páscoa e Ressurreição',
+  'A Graça de Deus',
+  'Salvação em Cristo',
+  'O Poder da Oração',
+  'Gratidão Diária',
+  'Ouvir a Voz de Deus',
+  'Paz em Meio à Tempestade',
+  'Propósito de Vida',
+  'Amizade Verdadeira',
+  'Humildade e Serviço',
+  'Cuidar do Coração',
+  'Recomeçar com Deus',
+  'Esperança Viva',
+  'Obediência e Confiança',
+  'Fidelidade de Deus',
+  'Alegria no Senhor',
+  'Renovação da Mente',
+  'Descanso em Deus',
+  'Bondade e Compaixão',
+  'Justiça e Verdade',
+  'Paciência no Dia a Dia',
+  'Vencer o Desânimo',
+  'Escolhas Sábias',
+  'A Presença do Espírito Santo',
+  'Ser Luz no Mundo',
+  'Cuidar dos Pais e Idosos',
+  'Generosidade',
+  'Testemunho Cristão',
+  'Fé',
+  'Família',
+  'Medo',
+  'Tristeza',
+  'Finanças',
+  'Saúde',
+  'Promessas',
+  'Casamento',
+  'Filhos',
+  'Ansiedade',
+  'Perdão',
+  'Sabedoria'
 ];
 
 // Lista completa dos 66 livros do cânon protestante com número de capítulos
@@ -128,16 +175,15 @@ const getLocalDateKey = (date = new Date()) => {
   return `${y}-${m}-${d}`;
 };
 
+// Sorteio determinístico pela data: parece aleatório no dia a dia, mas todos recebem o mesmo tema naquele dia
 const getTemaDoDia = (date = new Date()) => {
-  const inicioAno = new Date(date.getFullYear(), 0, 0);
-  const diff =
-    date -
-    inicioAno +
-    (inicioAno.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000;
-  const umDia = 1000 * 60 * 60 * 24;
-  const diaDoAno = Math.floor(diff / umDia);
-  const indice = diaDoAno % TEMAS_RAPIDOS.length;
-  return TEMAS_RAPIDOS[indice];
+  const key = getLocalDateKey(date);
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  const indice = hash % TEMAS_DIARIOS.length;
+  return TEMAS_DIARIOS[indice];
 };
 
 const normalizeSlug = (str) =>
@@ -889,7 +935,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
     }
   };
 
-  // Carregamento automático diário às 00:00 (horário local) seguindo a sequência de TEMAS_RAPIDOS
+  // Carregamento automático diário às 00:00 (horário local) usando a lista ampla de TEMAS_DIARIOS
   useEffect(() => {
     if (!cloudConnected && !apiKey) return;
     const hoje = getLocalDateKey();
@@ -1346,25 +1392,18 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider opacity-70 mb-2">
-                  Temas Rápidos (Hoje: {getTemaDoDia()})
+                  Temas Rápidos
                 </p>
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {TEMAS_RAPIDOS.map((tema) => {
-                    const isTodayTheme = tema === getTemaDoDia();
-                    return (
-                      <button
-                        key={tema}
-                        onClick={() => generateDevotional(tema, 'Hoje', false)}
-                        className={`py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border transition text-center truncate ${
-                          isTodayTheme
-                            ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
-                            : 'border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832]'
-                        }`}
-                      >
-                        {tema}
-                      </button>
-                    );
-                  })}
+                  {TEMAS_RAPIDOS.map((tema) => (
+                    <button
+                      key={tema}
+                      onClick={() => generateDevotional(tema, 'Hoje', false)}
+                      className="py-2 px-1.5 text-xs sm:text-sm font-medium rounded-lg border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#26211D] hover:border-[#7A5832] transition text-center truncate"
+                    >
+                      {tema}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -2200,7 +2239,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.7</span>
+          <span>Veritas v1.4.8</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
