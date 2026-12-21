@@ -705,9 +705,9 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 }`;
 
       const modelsToTry = [
+        'gemini-3.8-flash',
         'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
-        'gemini-2.0-flash'
+        'gemini-2.5-flash-lite'
       ];
 
       let normalized = null;
@@ -2093,7 +2093,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.2</span>
+          <span>Veritas v1.4.3</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
