@@ -1460,7 +1460,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 <div className="space-y-6">
                   <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
                     <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                      {selectedTheme} • Leitura ~10 min
+                      {selectedTheme} • Leitura, oração e reflexão ~10 min
                     </span>
                     <h2
                       style={readingStyles.title}
