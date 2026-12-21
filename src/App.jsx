@@ -18,16 +18,22 @@ import {
   orderBy
 } from 'firebase/firestore';
 
-const BIBLE_VERSIONS = ['NTLH', 'NVI', 'NVT'];
+const BIBLE_READER_VERSIONS = [
+  { code: 'NVI', label: 'NVI — Nova Versão Internacional' },
+  { code: 'AA', label: 'AA — Almeida Atualizada' },
+  { code: 'ACF', label: 'ACF — Almeida Corrigida Fiel' },
+  { code: 'NTLH', label: 'NTLH — Nova Tradução na Linguagem de Hoje' },
+  { code: 'NVT', label: 'NVT — Nova Versão Transformadora' }
+];
 
 const DEFAULT_PROMPT = `Você é um assistente de estudos bíblicos e devocionais comprometido estritamente com a fé cristã evangélica histórica (66 livros do cânon protestante).
 
 REGRAS INEGOCIÁVEIS:
-1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão solicitada pelo usuário (NTLH, NVI ou NVT). Não invente versículos.
+1. TRADUÇÃO BÍBLICA: Utilize EXCLUSIVAMENTE a versão NTLH (Nova Tradução na Linguagem de Hoje). Não invente versículos.
 2. NÃO REPETIÇÃO ANUAL (365 DIAS): Nunca repita passagens bíblicas ou abordagens já geradas nos últimos 365 dias.
 3. ESTRUTURA FIXA EM 5 BLOCOS:
   - TEMA: Título inspirador e direto.
-  - TEXTO_BIBLICO: Passagem integral na versão escolhida (NTLH, NVI ou NVT) com referência.
+  - TEXTO_BIBLICO: Passagem integral na versão NTLH com referência.
   - CONTEXTO: Um único parágrafo fluido explicando o cenário histórico, o personagem e os destinatários (sem listas).
   - DEVOCIONAL: Entre direto na reflexão bíblica (leitura de ~10 minutos), sem rótulos como "Visão devocional".
   - ORACAO: Curta, pessoal e objetiva (3 a 4 linhas).
@@ -231,6 +237,17 @@ const extractVersesFromJson = (bibleJson, bookIdx, chapterNum) => {
   });
 };
 
+// Fetch com timeout para nunca deixar o app travado em "pensando"
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 15000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('devocional');
   const [devocionalMode, setDevocionalMode] = useState('palavra'); // 'palavra' | 'biblia'
@@ -244,7 +261,8 @@ export default function App() {
   const [masterPin, setMasterPin] = useState(() => localStorage.getItem('veritas_pin') || '1234');
   const [brasaoImg, setBrasaoImg] = useState(() => localStorage.getItem('veritas_brasao') || '/brasao-leao.png');
   const [toctocLogoImg, setToctocLogoImg] = useState(() => localStorage.getItem('veritas_toctoc_logo') || '/logo-toctoc.PNG');
-  const [bibleVersion, setBibleVersion] = useState(() => localStorage.getItem('veritas_bible_version') || 'NTLH');
+  // Versão usada exclusivamente no leitor da Bíblia
+  const [bibleVersion, setBibleVersion] = useState(() => localStorage.getItem('veritas_bible_version') || 'NVI');
 
   // Estados da Bíblia Completa
   const [bibleBookIndex, setBibleBookIndex] = useState(() => {
@@ -260,7 +278,7 @@ export default function App() {
   const [bibleLoading, setBibleLoading] = useState(false);
   const [bibleError, setBibleError] = useState('');
   const bibleTopRef = useRef(null);
-  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /ntlh.json e /nvt.json
+  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /aa.json, /acf.json, etc.
 
   const [projectTitle, setProjectTitle] = useState(() => localStorage.getItem('veritas_proj_title') || 'Projeto TOC TOC da Alegria');
   const [projectSubtitle, setProjectSubtitle] = useState(() => localStorage.getItem('veritas_proj_subtitle') || 'Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”)');
@@ -308,7 +326,7 @@ export default function App() {
   const autoLoadedRef = useRef(false);
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
-    textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32 (NTLH)',
+    textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32',
     contexto: 'Jesus falava no pátio do Templo em Jerusalém durante a Festa dos Tabernáculos a um grupo de judeus que havia começado a crer em suas palavras, mas que ainda carregava o orgulho de sua descendência religiosa e não percebia a escravidão espiritual causada pelo pecado.',
     reflexao: 'Muitas vezes confundimos conhecer informações sobre Deus com caminhar diariamente na verdade de Cristo. Jesus deixa claro que a verdadeira liberdade não nasce de uma leitura apressada, mas da permanência contínua em seus ensinamentos.\n\nQuando a Palavra de Deus se torna o nosso alimento diário, ela expõe as mentiras da ansiedade, do medo e da autossuficiência que tentam aprisionar a nossa mente. Permanecer na Palavra é permitir que Cristo molde nossas decisões, acalme nossas emoções e nos conduza com firmeza mesmo em dias nublados.\n\nReserve estes minutos para silenciar as preocupações externas e permitir que a verdade do Evangelho traga descanso e direção clara para o seu dia.',
     oracao: 'Senhor Jesus, obrigado pela Tua Palavra que ilumina os meus passos. Ajuda-me a permanecer firme nos Teus ensinamentos hoje, libertando o meu coração de todo medo e engano. Em Teu nome, amém.'
@@ -460,11 +478,11 @@ export default function App() {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
   }, [gallery]);
 
-  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, ntlh.json, nvt.json)
+  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, aa.json, acf.json, ntlh.json, nvt.json)
   const loadBibleChapter = async (bookIdx, chapterNum, versionOverride = null) => {
     const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
     const ver = (versionOverride || bibleVersion).toUpperCase();
-    const fileKey = ver.toLowerCase(); // 'nvi' | 'ntlh' | 'nvt'
+    const fileKey = ver.toLowerCase();
 
     setBibleError('');
     setSelectedVerse(null);
@@ -486,8 +504,8 @@ export default function App() {
     setBibleVerses([]);
 
     try {
-      // 2) Tenta carregar o arquivo local /public/nvi.json, /public/ntlh.json ou /public/nvt.json
-      const localRes = await fetch(`/${fileKey}.json`);
+      // 2) Tenta carregar o arquivo local /public/<versao>.json
+      const localRes = await fetchWithTimeout(`/${fileKey}.json`, {}, 10000);
       if (localRes.ok) {
         const contentType = localRes.headers.get('content-type') || '';
         if (contentType.includes('application/json') || contentType.includes('text/plain')) {
@@ -515,8 +533,13 @@ export default function App() {
       }
 
       // 4) Fallback: API pública bolls.life (quando disponível)
-      const bollsVer = ver === 'NVI' ? 'NVIPT' : ver === 'NVT' ? 'NVT' : 'NTLH';
-      const bollsRes = await fetch(`https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`);
+      const bollsMap = { NVI: 'NVIPT', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
+      const bollsVer = bollsMap[ver] || ver;
+      const bollsRes = await fetchWithTimeout(
+        `https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`,
+        {},
+        10000
+      );
       if (bollsRes.ok) {
         const data = await bollsRes.json();
         if (Array.isArray(data) && data.length > 0) {
@@ -620,8 +643,9 @@ export default function App() {
     }
   };
 
-  const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false, versaoOverride = null) => {
-    const versaoAtual = versaoOverride || bibleVersion;
+  // Devocional sempre na versão fixa NTLH
+  const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false) => {
+    const versaoDevocional = 'NTLH';
     const todayStr = new Date().toISOString().split('T')[0];
 
     if (isCustom) {
@@ -632,7 +656,7 @@ export default function App() {
       }
     }
 
-    const cacheKey = `veritas_cache_${todayStr}_${temaSolicitado}_${userProfile.faixaEtaria}_${versaoAtual}`;
+    const cacheKey = `veritas_cache_${todayStr}_${temaSolicitado}_${userProfile.faixaEtaria}_${versaoDevocional}`;
     const cached = localStorage.getItem(cacheKey);
     if (!isCustom && cached) {
       try {
@@ -656,19 +680,12 @@ export default function App() {
     try {
       const cleanKey = (apiKey || '').trim();
       if (!cleanKey) {
-        await new Promise((r) => setTimeout(r, 500));
+        await new Promise((r) => setTimeout(r, 400));
         if (currentRequestId !== requestIdRef.current) return;
-
-        const versiculoExemplo =
-          versaoAtual === 'NVI'
-            ? `“Entregue o seu caminho ao Senhor; confie nele, e ele agirá.” — Salmos 37:5 (NVI)`
-            : versaoAtual === 'NVT'
-              ? `“Entregue seu caminho ao Senhor; confie nele, e ele o ajudará.” — Salmos 37:5 (NVT)`
-              : `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5 (NTLH)`;
 
         const simulated = {
           tema: `${temaSolicitado}: Confiança Plena na Palavra`,
-          textoBiblico: versiculoExemplo,
+          textoBiblico: `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5`,
           contexto: `O rei Davi escreveu este salmo já em idade avançada, instruindo o povo de Israel a não se abalar diante das pressões da vida, lembrando que Deus permanece fiel àqueles que descansam em suas promessas.`,
           reflexao: `Quando enfrentamos questões ligadas a ${temaSolicitado.toLowerCase()}, nossa tendência natural é tentar resolver tudo com a força do nosso próprio braço. Contudo, a Escritura nos convida a entregar o controle ao Senhor.\n\nEste estudo nos lembra que a paz de Deus guarda o nosso coração quando colocamos nossa confiança inteiramente em Cristo. Separe um momento para meditar em como Deus já cuidou de você até aqui e entregue a Ele cada detalhe deste dia.`,
           oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} em minha vida. Renova a minha fé e guia meus passos segundo a Tua vontade. Em nome de Jesus, amém.`
@@ -690,7 +707,7 @@ export default function App() {
 
       const fullUserPrompt = `Gere um devocional cristão evangélico ESTRITAMENTE sobre o tema abaixo.
 Tema Obrigatório: ${temaSolicitado}
-Versão Bíblica Obrigatória: ${versaoAtual}
+Versão Bíblica Obrigatória: ${versaoDevocional}
 Duração do Plano: ${duracao}
 Faixa Etária: ${userProfile.faixaEtaria}
 Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${usedHistory.slice(-50).join(', ')}
@@ -705,9 +722,9 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 }`;
 
       const modelsToTry = [
-        'gemini-3.8-flash',
         'gemini-2.5-flash',
-        'gemini-2.5-flash-lite'
+        'gemini-2.5-flash-lite',
+        'gemini-3.8-flash'
       ];
 
       let normalized = null;
@@ -715,7 +732,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       for (const modelName of modelsToTry) {
         try {
-          const res = await fetch(
+          const res = await fetchWithTimeout(
             `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`,
             {
               method: 'POST',
@@ -725,7 +742,8 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 contents: [{ parts: [{ text: fullUserPrompt }] }],
                 generationConfig: { responseMimeType: 'application/json' }
               })
-            }
+            },
+            15000
           );
 
           const json = await res.json();
@@ -762,7 +780,10 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
             lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
           }
         } catch (fetchErr) {
-          lastErrorMsg = fetchErr.message || 'Erro de conexão';
+          lastErrorMsg =
+            fetchErr.name === 'AbortError'
+              ? `Tempo esgotado no modelo ${modelName}`
+              : fetchErr.message || 'Erro de conexão';
         }
       }
 
@@ -804,14 +825,6 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
     generateDevotional(temaDeHoje, 'Hoje', false);
   }, [cloudConnected, apiKey]);
 
-  const handleVersionChange = (novaVersao) => {
-    setBibleVersion(novaVersao);
-    if (devocionalMode === 'palavra') {
-      const temaBase = selectedTheme.split(' (')[0];
-      generateDevotional(temaBase, 'Hoje', false, novaVersao);
-    }
-  };
-
   const copyText = (text, label = 'Copiado!') => {
     navigator.clipboard.writeText(text);
     setCopiedMsg(label);
@@ -820,7 +833,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
   const shareWhatsApp = () => {
     const notesBlock = userNotes.trim() ? `\n\n*Minhas Anotações:*\n${userNotes.trim()}` : '';
-    const msg = `*VERITAS — Na Verdade da Palavra*\n\n*${devotional.tema}*\n\n_${devotional.textoBiblico}_\n\n*Contexto:*\n${devotional.contexto}\n\n*Devocional:*\n${devotional.reflexao}\n\n*Oração:*\n_${devotional.oracao}_${notesBlock}`;
+    const msg = `*VERITAS — Na Verdade da Palavra*\n\n*${devotional.tema}*\n\n_${devotional.textoBiblico} (NTLH)_\n\n*Contexto:*\n${devotional.contexto}\n\n*Devocional:*\n${devotional.reflexao}\n\n*Oração:*\n_${devotional.oracao}_${notesBlock}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -956,9 +969,9 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
       <p class="brand-motto">“Conhecereis a verdade e a verdade vos libertará”</p>
     </div>
   </div>
-  <div class="meta">${escapeHtml(selectedTheme)} • ${escapeHtml(bibleVersion)}</div>
+  <div class="meta">${escapeHtml(selectedTheme)} • NTLH</div>
   <h1>${escapeHtml(devotional.tema)}</h1>
-  <blockquote>${escapeHtml(devotional.textoBiblico)}</blockquote>
+  <blockquote>${escapeHtml(devotional.textoBiblico)} <span style="font-style:normal;font-size:12px;">(NTLH)</span></blockquote>
   <h3>Contexto</h3>
   <p>${escapeHtml(devotional.contexto)}</p>
   <h3>Reflexão</h3>
@@ -1218,7 +1231,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
         {activeTab === 'devocional' && !isExpired && (
           <div className="space-y-5">
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-4">
-              {/* Linha principal: Palavra do Dia | Bíblia | Versões NTLH / NVI / NVT */}
+              {/* Linha principal: Palavra do Dia | Bíblia */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1245,23 +1258,6 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   >
                     <Book className="w-4 h-4 shrink-0" /> Bíblia
                   </button>
-                </div>
-
-                <div className="flex items-center gap-1 bg-[#E3D5BE] dark:bg-[#2B2621] p-1 rounded-xl">
-                  <span className="text-[11px] font-semibold px-1.5 text-[#5C4326] dark:text-[#D4B483]">Bíblia:</span>
-                  {BIBLE_VERSIONS.map((ver) => (
-                    <button
-                      key={ver}
-                      onClick={() => handleVersionChange(ver)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
-                        bibleVersion === ver
-                          ? 'bg-[#6E4E2E] text-white shadow-sm'
-                          : 'text-[#5C4326] dark:text-[#D4B483] hover:bg-black/5'
-                      }`}
-                    >
-                      {ver}
-                    </button>
-                  ))}
                 </div>
               </div>
 
@@ -1325,78 +1321,97 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   </div>
                 </>
               ) : (
-                /* ÍNDICE DA BÍBLIA: LIVRO -> CAPÍTULO -> VERSÍCULO */
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                /* ÍNDICE DA BÍBLIA: VERSÃO -> LIVRO -> CAPÍTULO -> VERSÍCULO */
+                <div className="space-y-2.5 pt-1">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                      Livro
+                      Versão da Bíblia
                     </label>
                     <select
-                      value={bibleBookIndex}
-                      onChange={(e) => {
-                        setBibleBookIndex(Number(e.target.value));
-                        setBibleChapter(1);
-                      }}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                      value={bibleVersion}
+                      onChange={(e) => setBibleVersion(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                     >
-                      <optgroup label="Antigo Testamento">
-                        {BIBLE_BOOKS.map((b, idx) =>
-                          b.test === 'AT' ? (
-                            <option key={b.id} value={idx}>
-                              {b.name}
-                            </option>
-                          ) : null
-                        )}
-                      </optgroup>
-                      <optgroup label="Novo Testamento">
-                        {BIBLE_BOOKS.map((b, idx) =>
-                          b.test === 'NT' ? (
-                            <option key={b.id} value={idx}>
-                              {b.name}
-                            </option>
-                          ) : null
-                        )}
-                      </optgroup>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                      Capítulo
-                    </label>
-                    <select
-                      value={bibleChapter}
-                      onChange={(e) => setBibleChapter(Number(e.target.value))}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
-                    >
-                      {Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((num) => (
-                        <option key={num} value={num}>
-                          Capítulo {num}
+                      {BIBLE_READER_VERSIONS.map((v) => (
+                        <option key={v.code} value={v.code}>
+                          {v.label}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                      Ir para Versículo
-                    </label>
-                    <select
-                      value={selectedVerse || ''}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (val) scrollToVerse(val);
-                      }}
-                      disabled={bibleVerses.length === 0}
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] disabled:opacity-50"
-                    >
-                      <option value="">Todos ({bibleVerses.length})</option>
-                      {bibleVerses.map((v) => (
-                        <option key={v.verse} value={v.verse}>
-                          Versículo {v.verse}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                        Livro
+                      </label>
+                      <select
+                        value={bibleBookIndex}
+                        onChange={(e) => {
+                          setBibleBookIndex(Number(e.target.value));
+                          setBibleChapter(1);
+                        }}
+                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                      >
+                        <optgroup label="Antigo Testamento">
+                          {BIBLE_BOOKS.map((b, idx) =>
+                            b.test === 'AT' ? (
+                              <option key={b.id} value={idx}>
+                                {b.name}
+                              </option>
+                            ) : null
+                          )}
+                        </optgroup>
+                        <optgroup label="Novo Testamento">
+                          {BIBLE_BOOKS.map((b, idx) =>
+                            b.test === 'NT' ? (
+                              <option key={b.id} value={idx}>
+                                {b.name}
+                              </option>
+                            ) : null
+                          )}
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                        Capítulo
+                      </label>
+                      <select
+                        value={bibleChapter}
+                        onChange={(e) => setBibleChapter(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                      >
+                        {Array.from({ length: currentBook.chapters }, (_, i) => i + 1).map((num) => (
+                          <option key={num} value={num}>
+                            Capítulo {num}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                        Ir para Versículo
+                      </label>
+                      <select
+                        value={selectedVerse || ''}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val) scrollToVerse(val);
+                        }}
+                        disabled={bibleVerses.length === 0}
+                        className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] disabled:opacity-50"
+                      >
+                        <option value="">Todos ({bibleVerses.length})</option>
+                        {bibleVerses.map((v) => (
+                          <option key={v.verse} value={v.verse}>
+                            Versículo {v.verse}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1407,13 +1422,13 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 {loading ? (
                   <div className="py-16 text-center space-y-3">
                     <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
-                    <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra ({bibleVersion})...</p>
+                    <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra (NTLH)...</p>
                   </div>
                 ) : (
                   <div className="space-y-6">
                     <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
                       <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                        {selectedTheme} • {bibleVersion} • Leitura ~10 min
+                        {selectedTheme} • Leitura ~10 min
                       </span>
                       <h2
                         style={readingStyles.title}
@@ -1427,7 +1442,10 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                       style={readingStyles.verse}
                       className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words"
                     >
-                      {devotional.textoBiblico}
+                      {devotional.textoBiblico}{' '}
+                      <span className="not-italic font-sans-ui text-xs font-bold text-[#8C6D46] dark:text-[#D4B483]">
+                        (NTLH)
+                      </span>
                     </blockquote>
 
                     <div>
@@ -1491,7 +1509,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                       <button
                         onClick={() =>
                           copyText(
-                            `${devotional.tema}\n\n${devotional.textoBiblico}\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}${userNotes.trim() ? `\n\nMinhas Anotações:\n${userNotes.trim()}` : ''}`,
+                            `${devotional.tema}\n\n${devotional.textoBiblico} (NTLH)\n\nContexto:\n${devotional.contexto}\n\n${devotional.reflexao}\n\nOração:\n${devotional.oracao}${userNotes.trim() ? `\n\nMinhas Anotações:\n${userNotes.trim()}` : ''}`,
                             'Devocional copiado!'
                           )
                         }
@@ -2093,7 +2111,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.3</span>
+          <span>Veritas v1.4.4</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
