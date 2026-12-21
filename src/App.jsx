@@ -9,6 +9,7 @@ import {
 import { db } from './firebase';
 import {
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   collection,
@@ -128,6 +129,14 @@ const getTemaDoDia = () => {
   return TEMAS_RAPIDOS[indice];
 };
 
+const normalizeSlug = (str) =>
+  String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
 const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
 
 Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: “O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram” (Mateus 25:40).`;
@@ -238,7 +247,7 @@ const extractVersesFromJson = (bibleJson, bookIdx, chapterNum) => {
 };
 
 // Fetch com timeout para nunca deixar o app travado em "pensando"
-const fetchWithTimeout = async (url, options = {}, timeoutMs = 15000) => {
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 35000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -324,6 +333,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
   const autoLoadedRef = useRef(false);
+  const cloudUsedHistoryRef = useRef([]);
   const [devotional, setDevotional] = useState({
     tema: 'A Verdade que Liberta o Coração',
     textoBiblico: '“Se vocês continuarem a obedecer aos meus ensinamentos, serão, de fato, meus discípulos e conhecerão a verdade, e a verdade os libertará.” — João 8:31-32',
@@ -385,6 +395,9 @@ export default function App() {
           if (data.projectSubtitle !== undefined) setProjectSubtitle(data.projectSubtitle);
           if (data.projectSummary !== undefined) setProjectSummary(data.projectSummary);
           if (data.projectFullText !== undefined) setProjectFullText(data.projectFullText);
+          if (Array.isArray(data.usedVerses365)) {
+            cloudUsedHistoryRef.current = data.usedVerses365;
+          }
         }
       },
       (error) => {
@@ -487,7 +500,6 @@ export default function App() {
     setBibleError('');
     setSelectedVerse(null);
 
-    // 1) Se já carregou o JSON dessa versão na memória, exibe na hora
     if (localBibleCacheRef.current[fileKey]) {
       const versesFromMem = extractVersesFromJson(
         localBibleCacheRef.current[fileKey],
@@ -504,8 +516,7 @@ export default function App() {
     setBibleVerses([]);
 
     try {
-      // 2) Tenta carregar o arquivo local /public/<versao>.json
-      const localRes = await fetchWithTimeout(`/${fileKey}.json`, {}, 10000);
+      const localRes = await fetchWithTimeout(`/${fileKey}.json`, {}, 15000);
       if (localRes.ok) {
         const contentType = localRes.headers.get('content-type') || '';
         if (contentType.includes('application/json') || contentType.includes('text/plain')) {
@@ -520,7 +531,6 @@ export default function App() {
         }
       }
 
-      // 3) Fallback: cache do capítulo no navegador
       const chapterCacheKey = `veritas_bible_cache_${ver}_${book.id}_${chapterNum}`;
       const cached = localStorage.getItem(chapterCacheKey);
       if (cached) {
@@ -532,13 +542,12 @@ export default function App() {
         }
       }
 
-      // 4) Fallback: API pública bolls.life (quando disponível)
       const bollsMap = { NVI: 'NVIPT', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
       const bollsVer = bollsMap[ver] || ver;
       const bollsRes = await fetchWithTimeout(
         `https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`,
         {},
-        10000
+        15000
       );
       if (bollsRes.ok) {
         const data = await bollsRes.json();
@@ -643,7 +652,7 @@ export default function App() {
     }
   };
 
-  // Devocional sempre na versão fixa NTLH
+  // Devocional sempre na versão fixa NTLH, compartilhado na nuvem (todos leem o mesmo do dia)
   const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false) => {
     const versaoDevocional = 'NTLH';
     const todayStr = new Date().toISOString().split('T')[0];
@@ -656,20 +665,26 @@ export default function App() {
       }
     }
 
-    const cacheKey = `veritas_cache_${todayStr}_${temaSolicitado}_${userProfile.faixaEtaria}_${versaoDevocional}`;
-    const cached = localStorage.getItem(cacheKey);
-    if (!isCustom && cached) {
-      try {
-        const parsedCache = JSON.parse(cached);
-        if (parsedCache?.textoBiblico && parsedCache?.reflexao) {
-          setDevotional(parsedCache);
-          setSelectedTheme(`${temaSolicitado} (${duracao})`);
-          setPendingCustomTheme('');
-          return;
+    const themeSlug = normalizeSlug(temaSolicitado);
+    const cacheKey = `veritas_cache_${todayStr}_${themeSlug}_${versaoDevocional}`;
+    const cloudDocId = `${todayStr}_${themeSlug}`;
+
+    // 1) Cache local (instantâneo)
+    if (!isCustom) {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        try {
+          const parsedCache = JSON.parse(cached);
+          if (parsedCache?.textoBiblico && parsedCache?.reflexao) {
+            setDevotional(parsedCache);
+            setSelectedTheme(`${temaSolicitado} (${duracao})`);
+            setPendingCustomTheme('');
+            return;
+          }
+          localStorage.removeItem(cacheKey);
+        } catch {
+          localStorage.removeItem(cacheKey);
         }
-        localStorage.removeItem(cacheKey);
-      } catch {
-        localStorage.removeItem(cacheKey);
       }
     }
 
@@ -678,6 +693,34 @@ export default function App() {
     setPendingCustomTheme('');
 
     try {
+      // 2) Busca na nuvem (Firebase Firestore) — se alguém já gerou hoje, todos leem o mesmo na hora
+      if (!isCustom) {
+        try {
+          const dailyRef = doc(db, 'veritas_daily', cloudDocId);
+          const dailySnap = await getDoc(dailyRef);
+          if (currentRequestId !== requestIdRef.current) return;
+          if (dailySnap.exists()) {
+            const cloudData = dailySnap.data();
+            if (cloudData?.textoBiblico && cloudData?.reflexao) {
+              const cloudDevotional = {
+                tema: cloudData.tema || temaSolicitado,
+                textoBiblico: cloudData.textoBiblico,
+                contexto: cloudData.contexto || '',
+                reflexao: cloudData.reflexao,
+                oracao: cloudData.oracao || ''
+              };
+              setDevotional(cloudDevotional);
+              setSelectedTheme(`${temaSolicitado} (${duracao})`);
+              safeSetItem(cacheKey, JSON.stringify(cloudDevotional));
+              setLoading(false);
+              return;
+            }
+          }
+        } catch (cloudErr) {
+          console.warn('Sem resposta do cache na nuvem, gerando via IA...', cloudErr);
+        }
+      }
+
       const cleanKey = (apiKey || '').trim();
       if (!cleanKey) {
         await new Promise((r) => setTimeout(r, 400));
@@ -698,19 +741,22 @@ export default function App() {
         return;
       }
 
-      let usedHistory = [];
+      let localHistory = [];
       try {
-        usedHistory = JSON.parse(localStorage.getItem('veritas_used_365') || '[]');
+        localHistory = JSON.parse(localStorage.getItem('veritas_used_365') || '[]');
       } catch {
-        usedHistory = [];
+        localHistory = [];
       }
+      const mergedHistory = Array.from(
+        new Set([...(cloudUsedHistoryRef.current || []), ...localHistory])
+      ).slice(-365);
 
       const fullUserPrompt = `Gere um devocional cristão evangélico ESTRITAMENTE sobre o tema abaixo.
 Tema Obrigatório: ${temaSolicitado}
 Versão Bíblica Obrigatória: ${versaoDevocional}
 Duração do Plano: ${duracao}
 Faixa Etária: ${userProfile.faixaEtaria}
-Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${usedHistory.slice(-50).join(', ')}
+Passagens já usadas nos últimos 365 dias (NÃO REPETIR): ${mergedHistory.slice(-60).join(', ')}
 
 Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos sem deixar nenhum vazio:
 {
@@ -743,7 +789,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 generationConfig: { responseMimeType: 'application/json' }
               })
             },
-            15000
+            35000
           );
 
           const json = await res.json();
@@ -796,13 +842,30 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
       setDevotional(normalized);
       setSelectedTheme(`${temaSolicitado} (${duracao})`);
 
+      // 3) Salva no cache local e na nuvem (para que todos os usuários leiam o mesmo devocional hoje)
       try {
-        const updatedHistory = [...usedHistory, normalized.textoBiblico].slice(-365);
+        const updatedHistory = Array.from(
+          new Set([...mergedHistory, normalized.textoBiblico])
+        ).slice(-365);
         safeSetItem('veritas_used_365', JSON.stringify(updatedHistory));
-        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(normalized));
-        if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
-      } catch {
-        // Ignora erro de armazenamento local sem exibir alerta falso
+        cloudUsedHistoryRef.current = updatedHistory;
+
+        if (!isCustom) {
+          safeSetItem(cacheKey, JSON.stringify(normalized));
+          await setDoc(doc(db, 'veritas_daily', cloudDocId), {
+            ...normalized,
+            temaSolicitado,
+            date: todayStr,
+            version: versaoDevocional,
+            createdAt: new Date().toISOString()
+          });
+        }
+        if (isCustom) {
+          safeSetItem('veritas_last_custom_date', todayStr);
+        }
+        syncSettingsToCloud({ usedVerses365: updatedHistory });
+      } catch (saveErr) {
+        console.warn('Erro ao salvar histórico/devocional na nuvem:', saveErr);
       }
     } catch (err) {
       if (currentRequestId !== requestIdRef.current) return;
@@ -2111,7 +2174,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.4</span>
+          <span>Veritas v1.4.5</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
