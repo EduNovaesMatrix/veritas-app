@@ -4,7 +4,8 @@ import {
   Share2, Copy, FileText, Lock, ShieldCheck,
   Plus, Trash2, ChevronDown, ChevronUp, ExternalLink,
   Heart, Users, Wallet, MessageCircle, Cloud, CloudOff,
-  Download, CheckCircle2, ChevronLeft, ChevronRight, Book
+  Download, CheckCircle2, ChevronLeft, ChevronRight, Book,
+  Hourglass, Highlighter, Columns2, X
 } from 'lucide-react';
 import { db } from './firebase';
 import {
@@ -27,6 +28,32 @@ const BIBLE_READER_VERSIONS = [
   { code: 'NTLH', label: 'NTLH — Nova Tradução na Linguagem de Hoje' },
   { code: 'NVT', label: 'NVT — Nova Versão Transformadora' }
 ];
+
+const HIGHLIGHT_COLORS = [
+  {
+    id: 'yellow',
+    label: 'Amarelo',
+    dotClass: 'bg-yellow-300 border-yellow-500',
+    bgClass: 'bg-yellow-200/80 dark:bg-yellow-500/30 rounded-md px-1'
+  },
+  {
+    id: 'blue',
+    label: 'Azul',
+    dotClass: 'bg-sky-300 border-sky-500',
+    bgClass: 'bg-sky-200/80 dark:bg-sky-500/30 rounded-md px-1'
+  },
+  {
+    id: 'green',
+    label: 'Verde',
+    dotClass: 'bg-emerald-300 border-emerald-500',
+    bgClass: 'bg-emerald-200/80 dark:bg-emerald-500/30 rounded-md px-1'
+  }
+];
+
+const getHighlightClass = (colorId) => {
+  const found = HIGHLIGHT_COLORS.find((c) => c.id === colorId);
+  return found ? found.bgClass : '';
+};
 
 const DEFAULT_PROMPT = `Você é um assistente de estudos bíblicos e devocionais comprometido estritamente com a fé cristã evangélica histórica (66 livros do cânon protestante).
 
@@ -175,7 +202,7 @@ const getLocalDateKey = (date = new Date()) => {
   return `${y}-${m}-${d}`;
 };
 
-// Sorteio determinístico pela data: parece aleatório no dia a dia, mas todos recebem o mesmo tema naquele dia
+// Sorteio determinístico pela data: todos recebem o mesmo tema naquele dia
 const getTemaDoDia = (date = new Date()) => {
   const key = getLocalDateKey(date);
   let hash = 0;
@@ -193,6 +220,14 @@ const normalizeSlug = (str) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+
+const buildFallbackDevotional = (temaSolicitado) => ({
+  tema: `${temaSolicitado}: Confiar em Deus no dia a dia`,
+  textoBiblico: `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5`,
+  contexto: `O rei Davi já era idoso quando escreveu este salmo. Ele queria ensinar o povo a não perder a paz por causa dos problemas da vida, lembrando que Deus cuida de quem confia Nele.`,
+  reflexao: `Quando passamos por momentos ligados a ${temaSolicitado.toLowerCase()}, nossa vontade costuma ser resolver tudo sozinhos e do nosso jeito. Mas a Bíblia nos lembra que não precisamos carregar esse peso sozinhos.\n\nConfiar em Deus não é fingir que os problemas não existem, mas saber que Ele está junto com a gente em cada passo. Reserve um tempinho hoje para lembrar de coisas boas que Deus já fez por você e entregue nas mãos Dele o que está tirando a sua paz.`,
+  oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} na minha vida. Me dá paz, força e direção para viver este dia confiando em Ti. Em nome de Jesus, amém.`
+});
 
 const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
 
@@ -304,7 +339,7 @@ const extractVersesFromJson = (bibleJson, bookIdx, chapterNum) => {
 };
 
 // Fetch com timeout para nunca deixar o app travado em "pensando"
-const fetchWithTimeout = async (url, options = {}, timeoutMs = 35000) => {
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 30000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -329,7 +364,7 @@ export default function App() {
   // Versão usada exclusivamente no leitor da Bíblia
   const [bibleVersion, setBibleVersion] = useState(() => localStorage.getItem('veritas_bible_version') || 'NVI');
 
-  // Estados da Bíblia Completa
+  // Estados da Bíblia Completa + Comparação em abas
   const [bibleBookIndex, setBibleBookIndex] = useState(() => {
     const saved = Number(localStorage.getItem('veritas_bible_book_idx'));
     return Number.isFinite(saved) && saved >= 0 && saved < BIBLE_BOOKS.length ? saved : 42; // João como padrão
@@ -343,7 +378,27 @@ export default function App() {
   const [bibleLoading, setBibleLoading] = useState(false);
   const [bibleError, setBibleError] = useState('');
   const bibleTopRef = useRef(null);
-  const localBibleCacheRef = useRef({}); // Cache em memória dos arquivos /nvi.json, /kja.json, /aa.json, /acf.json, etc.
+  const localBibleCacheRef = useRef({});
+
+  // Comparação entre duas versões da Bíblia
+  const [isComparing, setIsComparing] = useState(false);
+  const [showComparePicker, setShowComparePicker] = useState(false);
+  const [compareVersion, setCompareVersion] = useState('KJA');
+  const [compareActiveTab, setCompareActiveTab] = useState('primary'); // 'primary' | 'secondary'
+  const [compareVerses, setCompareVerses] = useState([]);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareError, setCompareError] = useState('');
+
+  // Marca-texto (3 cores: yellow, blue, green) salvo no aparelho
+  const [highlights, setHighlights] = useState(() => {
+    try {
+      const saved = localStorage.getItem('veritas_highlights');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [activeDevHighlightTarget, setActiveDevHighlightTarget] = useState(null);
 
   const [projectTitle, setProjectTitle] = useState(() => localStorage.getItem('veritas_proj_title') || 'Projeto TOC TOC da Alegria');
   const [projectSubtitle, setProjectSubtitle] = useState(() => localStorage.getItem('veritas_proj_subtitle') || 'Idealizador: Eduardo Rodrigues de Novaes (“Palhaço Dudu”)');
@@ -387,6 +442,8 @@ export default function App() {
   const [customThemeInput, setCustomThemeInput] = useState('');
   const [pendingCustomTheme, setPendingCustomTheme] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingSeconds, setLoadingSeconds] = useState(0);
+  const [devotionalNotice, setDevotionalNotice] = useState('');
   const requestIdRef = useRef(0);
   const autoLoadedDateRef = useRef('');
   const cloudUsedHistoryRef = useRef([]);
@@ -399,6 +456,36 @@ export default function App() {
   });
   const [userNotes, setUserNotes] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
+
+  // Contador de segundos enquanto o devocional é preparado
+  useEffect(() => {
+    if (!loading) {
+      setLoadingSeconds(0);
+      return;
+    }
+    setLoadingSeconds(0);
+    const interval = setInterval(() => {
+      setLoadingSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  // Salva marca-texto no aparelho
+  useEffect(() => {
+    safeSetItem('veritas_highlights', JSON.stringify(highlights));
+  }, [highlights]);
+
+  const setHighlightColor = (key, colorId) => {
+    setHighlights((prev) => {
+      const next = { ...prev };
+      if (!colorId || next[key] === colorId) {
+        delete next[key];
+      } else {
+        next[key] = colorId;
+      }
+      return next;
+    });
+  };
 
   // Instalador Nativo (acionado apenas dentro de Perfil & Ajustes)
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -547,14 +634,11 @@ export default function App() {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
   }, [gallery]);
 
-  // Carrega o capítulo da Bíblia priorizando os arquivos locais em /public (nvi.json, kja.json, aa.json, acf.json, ntlh.json, nvt.json)
-  const loadBibleChapter = async (bookIdx, chapterNum, versionOverride = null) => {
+  // Busca versículos de qualquer versão (reaproveitado pela aba principal e pela aba de comparação)
+  const fetchBibleChapterVerses = async (bookIdx, chapterNum, versionCode) => {
     const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
-    const ver = (versionOverride || bibleVersion).toUpperCase();
+    const ver = (versionCode || 'NVI').toUpperCase();
     const fileKey = ver.toLowerCase();
-
-    setBibleError('');
-    setSelectedVerse(null);
 
     if (localBibleCacheRef.current[fileKey]) {
       const versesFromMem = extractVersesFromJson(
@@ -562,71 +646,84 @@ export default function App() {
         bookIdx,
         chapterNum
       );
-      if (versesFromMem.length > 0) {
-        setBibleVerses(versesFromMem);
-        return;
+      if (versesFromMem.length > 0) return versesFromMem;
+    }
+
+    const localRes = await fetchWithTimeout(`/${fileKey}.json`, {}, 15000);
+    if (localRes.ok) {
+      const contentType = localRes.headers.get('content-type') || '';
+      if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+        const fullJson = await localRes.json();
+        localBibleCacheRef.current[fileKey] = fullJson;
+        const verses = extractVersesFromJson(fullJson, bookIdx, chapterNum);
+        if (verses.length > 0) return verses;
       }
     }
 
+    const chapterCacheKey = `veritas_bible_cache_${ver}_${book.id}_${chapterNum}`;
+    const cached = localStorage.getItem(chapterCacheKey);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+
+    const bollsMap = { NVI: 'NVIPT', KJA: 'KJA', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
+    const bollsVer = bollsMap[ver] || ver;
+    const bollsRes = await fetchWithTimeout(
+      `https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`,
+      {},
+      15000
+    );
+    if (bollsRes.ok) {
+      const data = await bollsRes.json();
+      if (Array.isArray(data) && data.length > 0) {
+        const formatted = data.map((v) => ({
+          verse: Number(v.verse),
+          text: String(v.text || '').replace(/<[^>]+>/g, '').trim()
+        }));
+        safeSetItem(chapterCacheKey, JSON.stringify(formatted));
+        return formatted;
+      }
+    }
+
+    throw new Error(`Arquivo /public/${fileKey}.json não encontrado.`);
+  };
+
+  const loadBibleChapter = async (bookIdx, chapterNum, versionOverride = null) => {
+    const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
+    const ver = (versionOverride || bibleVersion).toUpperCase();
+    setBibleError('');
+    setSelectedVerse(null);
     setBibleLoading(true);
-    setBibleVerses([]);
-
     try {
-      const localRes = await fetchWithTimeout(`/${fileKey}.json`, {}, 15000);
-      if (localRes.ok) {
-        const contentType = localRes.headers.get('content-type') || '';
-        if (contentType.includes('application/json') || contentType.includes('text/plain')) {
-          const fullJson = await localRes.json();
-          localBibleCacheRef.current[fileKey] = fullJson;
-          const verses = extractVersesFromJson(fullJson, bookIdx, chapterNum);
-          if (verses.length > 0) {
-            setBibleVerses(verses);
-            setBibleLoading(false);
-            return;
-          }
-        }
-      }
-
-      const chapterCacheKey = `veritas_bible_cache_${ver}_${book.id}_${chapterNum}`;
-      const cached = localStorage.getItem(chapterCacheKey);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBibleVerses(parsed);
-          setBibleLoading(false);
-          return;
-        }
-      }
-
-      const bollsMap = { NVI: 'NVIPT', KJA: 'KJA', AA: 'ARA', ACF: 'ACF', NTLH: 'NTLH', NVT: 'NVT' };
-      const bollsVer = bollsMap[ver] || ver;
-      const bollsRes = await fetchWithTimeout(
-        `https://bolls.life/get-text/${bollsVer}/${book.id}/${chapterNum}/`,
-        {},
-        15000
-      );
-      if (bollsRes.ok) {
-        const data = await bollsRes.json();
-        if (Array.isArray(data) && data.length > 0) {
-          const formatted = data.map((v) => ({
-            verse: Number(v.verse),
-            text: String(v.text || '').replace(/<[^>]+>/g, '').trim()
-          }));
-          setBibleVerses(formatted);
-          safeSetItem(chapterCacheKey, JSON.stringify(formatted));
-          setBibleLoading(false);
-          return;
-        }
-      }
-
-      throw new Error(`Arquivo /public/${fileKey}.json não encontrado.`);
+      const verses = await fetchBibleChapterVerses(bookIdx, chapterNum, ver);
+      setBibleVerses(verses);
     } catch (err) {
       console.error('Erro ao carregar Bíblia:', err);
+      setBibleVerses([]);
       setBibleError(
-        `Não foi possível carregar ${book.name} ${chapterNum} (${ver}). Verifique se o arquivo "${fileKey}.json" está salvo dentro da pasta public/.`
+        `Não foi possível carregar ${book.name} ${chapterNum} (${ver}). Verifique se o arquivo "${ver.toLowerCase()}.json" está salvo dentro da pasta public/.`
       );
     } finally {
       setBibleLoading(false);
+    }
+  };
+
+  const loadCompareChapter = async (bookIdx, chapterNum, versionCode) => {
+    const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
+    setCompareError('');
+    setCompareLoading(true);
+    try {
+      const verses = await fetchBibleChapterVerses(bookIdx, chapterNum, versionCode);
+      setCompareVerses(verses);
+    } catch (err) {
+      console.error('Erro ao carregar versão de comparação:', err);
+      setCompareVerses([]);
+      setCompareError(
+        `Não foi possível carregar ${book.name} ${chapterNum} (${versionCode}). Verifique se "${versionCode.toLowerCase()}.json" está em public/.`
+      );
+    } finally {
+      setCompareLoading(false);
     }
   };
 
@@ -635,6 +732,12 @@ export default function App() {
       loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion);
     }
   }, [activeTab, bibleBookIndex, bibleChapter, bibleVersion]);
+
+  useEffect(() => {
+    if (activeTab === 'biblia' && isComparing) {
+      loadCompareChapter(bibleBookIndex, bibleChapter, compareVersion);
+    }
+  }, [activeTab, isComparing, bibleBookIndex, bibleChapter, compareVersion]);
 
   const scrollToVerse = (verseNum) => {
     setSelectedVerse(verseNum);
@@ -708,7 +811,7 @@ export default function App() {
     }
   };
 
-  // Devocional sempre na versão fixa NTLH, compartilhado na nuvem e renovado às 00:00 (hora local)
+  // Devocional sempre na versão fixa NTLH, com retry automático e contingência sem popup de erro
   const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false) => {
     const versaoDevocional = 'NTLH';
     const todayStr = getLocalDateKey();
@@ -725,7 +828,10 @@ export default function App() {
     const cacheKey = `veritas_cache_${todayStr}_${themeSlug}_${versaoDevocional}`;
     const cloudDocId = `${todayStr}_${themeSlug}`;
 
-    // 1) Cache local (instantâneo; se o usuário clicar no tema do dia, abre o mesmo)
+    setDevotionalNotice('');
+    setActiveDevHighlightTarget(null);
+
+    // 1) Cache local (instantâneo)
     if (!isCustom) {
       const cached = localStorage.getItem(cacheKey);
       if (cached) {
@@ -782,16 +888,10 @@ export default function App() {
         await new Promise((r) => setTimeout(r, 400));
         if (currentRequestId !== requestIdRef.current) return;
 
-        const simulated = {
-          tema: `${temaSolicitado}: Confiar em Deus no dia a dia`,
-          textoBiblico: `“Ponha a sua vida nas mãos do Senhor, confie nele, e ele o ajudará.” — Salmos 37:5`,
-          contexto: `O rei Davi já era idoso quando escreveu este salmo. Ele queria ensinar o povo a não perder a paz por causa dos problemas da vida, lembrando que Deus cuida de quem confia Nele.`,
-          reflexao: `Quando passamos por momentos ligados a ${temaSolicitado.toLowerCase()}, nossa vontade costuma ser resolver tudo sozinhos e do nosso jeito. Mas a Bíblia nos lembra que não precisamos carregar esse peso sozinhos.\n\nConfiar em Deus não é fingir que os problemas não existem, mas saber que Ele está junto com a gente em cada passo. Reserve um tempinho hoje para lembrar de coisas boas que Deus já fez por você e entregue nas mãos Dele o que está tirando a sua paz.`,
-          oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} na minha vida. Me dá paz, força e direção para viver este dia confiando em Ti. Em nome de Jesus, amém.`
-        };
-        setDevotional(simulated);
+        const fallback = buildFallbackDevotional(temaSolicitado);
+        setDevotional(fallback);
         setSelectedTheme(`${temaSolicitado} (${duracao})`);
-        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(simulated));
+        if (!isCustom) safeSetItem(cacheKey, JSON.stringify(fallback));
         if (isCustom) safeSetItem('veritas_last_custom_date', todayStr);
         setLoading(false);
         return;
@@ -831,69 +931,74 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
       ];
 
       let normalized = null;
-      let lastErrorMsg = '';
 
-      for (const modelName of modelsToTry) {
-        try {
-          const res = await fetchWithTimeout(
-            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                contents: [{ parts: [{ text: fullUserPrompt }] }],
-                generationConfig: { responseMimeType: 'application/json' }
-              })
-            },
-            35000
-          );
+      // Até 2 rodadas de tentativa automática para absorver picos momentâneos da API
+      for (let attempt = 0; attempt < 2 && !normalized; attempt++) {
+        for (const modelName of modelsToTry) {
+          if (currentRequestId !== requestIdRef.current) return;
+          try {
+            const res = await fetchWithTimeout(
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: systemPrompt }] },
+                  contents: [{ parts: [{ text: fullUserPrompt }] }],
+                  generationConfig: { responseMimeType: 'application/json' }
+                })
+              },
+              30000
+            );
 
-          const json = await res.json();
-          if (res.ok && json?.candidates?.[0]?.content?.parts?.[0]?.text) {
-            const candidateText = json.candidates[0].content.parts[0].text;
-            const cleanedText = candidateText
-              .replace(/```json/gi, '')
-              .replace(/```/g, '')
-              .trim();
+            const json = await res.json();
+            if (res.ok && json?.candidates?.[0]?.content?.parts?.[0]?.text) {
+              const candidateText = json.candidates[0].content.parts[0].text;
+              const cleanedText = candidateText
+                .replace(/```json/gi, '')
+                .replace(/```/g, '')
+                .trim();
 
-            let parsed;
-            try {
-              parsed = JSON.parse(cleanedText);
-            } catch {
-              const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
-              if (!jsonMatch) throw new Error('Formato inválido');
-              parsed = JSON.parse(jsonMatch[0]);
+              let parsed;
+              try {
+                parsed = JSON.parse(cleanedText);
+              } catch {
+                const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+                if (!jsonMatch) throw new Error('Formato inválido');
+                parsed = JSON.parse(jsonMatch[0]);
+              }
+
+              const candidateNormalized = {
+                tema: parsed.tema || parsed.TEMA || temaSolicitado,
+                textoBiblico: parsed.textoBiblico || parsed.TEXTO_BIBLICO || '',
+                contexto: parsed.contexto || parsed.CONTEXTO || '',
+                reflexao: parsed.reflexao || parsed.devocional || parsed.DEVOCIONAL || '',
+                oracao: parsed.oracao || parsed.ORACAO || ''
+              };
+
+              if (candidateNormalized.textoBiblico && candidateNormalized.reflexao) {
+                normalized = candidateNormalized;
+                break;
+              }
             }
-
-            const candidateNormalized = {
-              tema: parsed.tema || parsed.TEMA || temaSolicitado,
-              textoBiblico: parsed.textoBiblico || parsed.TEXTO_BIBLICO || '',
-              contexto: parsed.contexto || parsed.CONTEXTO || '',
-              reflexao: parsed.reflexao || parsed.devocional || parsed.DEVOCIONAL || '',
-              oracao: parsed.oracao || parsed.ORACAO || ''
-            };
-
-            if (candidateNormalized.textoBiblico && candidateNormalized.reflexao) {
-              normalized = candidateNormalized;
-              break;
-            }
-            lastErrorMsg = 'Resposta incompleta da IA.';
-          } else {
-            lastErrorMsg = json?.error?.message || `HTTP ${res.status}`;
+          } catch {
+            // Tenta o próximo modelo silenciosamente
           }
-        } catch (fetchErr) {
-          lastErrorMsg =
-            fetchErr.name === 'AbortError'
-              ? `Tempo esgotado no modelo ${modelName}`
-              : fetchErr.message || 'Erro de conexão';
+        }
+        if (!normalized && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1500));
         }
       }
 
       if (currentRequestId !== requestIdRef.current) return;
 
       if (!normalized) {
-        throw new Error(lastErrorMsg || 'Serviço temporariamente congestionado');
+        // Contingência amigável: nunca exibe erro técnico travando a tela
+        const fallback = buildFallbackDevotional(temaSolicitado);
+        setDevotional(fallback);
+        setSelectedTheme(`${temaSolicitado} (${duracao})`);
+        setDevotionalNotice('Os servidores estão com alta demanda agora. Exibimos uma reflexão pronta — você pode tentar gerar novamente em instantes.');
+        return;
       }
 
       setDevotional(normalized);
@@ -927,7 +1032,10 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
     } catch (err) {
       if (currentRequestId !== requestIdRef.current) return;
       console.error('Erro na geração do devocional:', err);
-      alert(`Não foi possível gerar o devocional agora (${err.message || 'tente novamente em alguns instantes'}).`);
+      const fallback = buildFallbackDevotional(temaSolicitado);
+      setDevotional(fallback);
+      setSelectedTheme(`${temaSolicitado} (${duracao})`);
+      setDevotionalNotice('Não foi possível conectar agora. Exibimos uma reflexão pronta para não interromper seu momento com Deus.');
     } finally {
       if (currentRequestId === requestIdRef.current) {
         setLoading(false);
@@ -944,7 +1052,6 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
       generateDevotional(getTemaDoDia(), 'Hoje', false);
     }
 
-    // Agenda renovação automática para a próxima meia-noite (00:00:05) se o app ficar aberto
     const agora = new Date();
     const proximaMeiaNoite = new Date(
       agora.getFullYear(),
@@ -1177,7 +1284,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
         caption: captionToUse,
         createdAt: new Date().toISOString()
       });
-    } catch (err) {
+    } catch {
       setGallery((prev) => [
         { id: Date.now(), url: compressedUrl, caption: captionToUse },
         ...prev
@@ -1247,6 +1354,53 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
   const isFirstChapter = bibleBookIndex === 0 && bibleChapter === 1;
   const isLastChapter =
     bibleBookIndex === BIBLE_BOOKS.length - 1 && bibleChapter === currentBook.chapters;
+
+  // Dados exibidos na aba ativa da Bíblia (principal ou versão de comparação)
+  const showingCompareTab = isComparing && compareActiveTab === 'secondary';
+  const displayedVersion = showingCompareTab ? compareVersion : bibleVersion;
+  const displayedVerses = showingCompareTab ? compareVerses : bibleVerses;
+  const displayedLoading = showingCompareTab ? compareLoading : bibleLoading;
+  const displayedError = showingCompareTab ? compareError : bibleError;
+
+  const devHighlightPrefix = `dev_${normalizeSlug(devotional.tema)}`;
+
+  const renderHighlighterBar = (targetKey, onClose) => (
+    <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#EFE6D5] dark:bg-[#2B2520] border border-[#D4C3A8] dark:border-[#3E362E] shadow-sm font-sans-ui print:hidden">
+      <Highlighter className="w-3.5 h-3.5 text-[#6E4E2E] dark:text-[#D4B483]" />
+      {HIGHLIGHT_COLORS.map((c) => {
+        const active = highlights[targetKey] === c.id;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            title={`Grifar em ${c.label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setHighlightColor(targetKey, c.id);
+              if (onClose) onClose();
+            }}
+            className={`w-5 h-5 rounded-full border-2 transition ${c.dotClass} ${
+              active ? 'ring-2 ring-[#5C4326] dark:ring-white scale-110' : 'hover:scale-110'
+            }`}
+          />
+        );
+      })}
+      {highlights[targetKey] && (
+        <button
+          type="button"
+          title="Remover marca-texto"
+          onClick={(e) => {
+            e.stopPropagation();
+            setHighlightColor(targetKey, null);
+            if (onClose) onClose();
+          }}
+          className="ml-0.5 p-0.5 rounded-full hover:bg-black/10 text-[#5C4326] dark:text-[#D4B483]"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5EFE2] dark:bg-[#161412] text-[#2C241B] dark:text-[#E8DFD1] font-sans-ui transition-colors duration-300 overflow-x-hidden">
@@ -1452,33 +1606,72 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
             <article className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read">
               {loading ? (
-                <div className="py-16 text-center space-y-3">
-                  <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
-                  <p className="text-sm italic opacity-80">Preparando seu devocional na Palavra (NTLH)...</p>
+                <div className="py-16 text-center space-y-3 font-sans-ui">
+                  <Hourglass className="w-10 h-10 mx-auto animate-spin text-[#7A5832] dark:text-[#D4B483]" />
+                  <p className="text-2xl font-bold tabular-nums text-[#5C4326] dark:text-[#D4B483]">
+                    {loadingSeconds}s
+                  </p>
+                  <p className="text-sm italic opacity-80 font-serif-read">
+                    Preparando seu devocional na Palavra (NTLH)...
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4">
-                    <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                      {selectedTheme} • Leitura, oração e reflexão ~10 min
+                  {devotionalNotice && (
+                    <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-sans-ui text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                      <span>{devotionalNotice}</span>
+                      <button
+                        type="button"
+                        onClick={() => generateDevotional(selectedTheme.split(' (')[0], 'Hoje', false)}
+                        className="px-2.5 py-1 bg-[#6E4E2E] text-white rounded-lg font-semibold shrink-0"
+                      >
+                        Tentar
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4 flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
+                        {selectedTheme} • Leitura, oração e reflexão ~10 min
+                      </span>
+                      <h2
+                        style={readingStyles.title}
+                        className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 break-words"
+                      >
+                        {devotional.tema}
+                      </h2>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-sans-ui opacity-65 print:hidden">
+                      <Highlighter className="w-3.5 h-3.5" /> Toque no texto para grifar
                     </span>
-                    <h2
-                      style={readingStyles.title}
-                      className="font-display font-bold text-[#3D2B17] dark:text-[#E6D3B3] mt-1 break-words"
-                    >
-                      {devotional.tema}
-                    </h2>
                   </div>
 
-                  <blockquote
-                    style={readingStyles.verse}
-                    className="p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words"
-                  >
-                    {devotional.textoBiblico}{' '}
-                    <span className="not-italic font-sans-ui text-xs font-bold text-[#8C6D46] dark:text-[#D4B483]">
-                      (NTLH)
-                    </span>
-                  </blockquote>
+                  {/* Versículo bíblico com marca-texto */}
+                  <div>
+                    <blockquote
+                      style={readingStyles.verse}
+                      onClick={() =>
+                        setActiveDevHighlightTarget(
+                          activeDevHighlightTarget === `${devHighlightPrefix}_verse`
+                            ? null
+                            : `${devHighlightPrefix}_verse`
+                        )
+                      }
+                      className={`p-4 rounded-xl bg-[#F4ECE0] dark:bg-[#26211D] border-l-4 border-[#8C6D46] italic break-words cursor-pointer transition ${getHighlightClass(
+                        highlights[`${devHighlightPrefix}_verse`]
+                      )}`}
+                    >
+                      {devotional.textoBiblico}{' '}
+                      <span className="not-italic font-sans-ui text-xs font-bold text-[#8C6D46] dark:text-[#D4B483]">
+                        (NTLH)
+                      </span>
+                    </blockquote>
+                    {activeDevHighlightTarget === `${devHighlightPrefix}_verse` &&
+                      renderHighlighterBar(`${devHighlightPrefix}_verse`, () =>
+                        setActiveDevHighlightTarget(null)
+                      )}
+                  </div>
 
                   <div>
                     <h3 className="font-sans-ui text-xs font-bold uppercase tracking-wider text-[#8C6D46] dark:text-[#C5A472] mb-1.5">
@@ -1486,19 +1679,52 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                     </h3>
                     <p
                       style={readingStyles.body}
-                      className="text-left sm:text-justify break-words"
+                      onClick={() =>
+                        setActiveDevHighlightTarget(
+                          activeDevHighlightTarget === `${devHighlightPrefix}_ctx`
+                            ? null
+                            : `${devHighlightPrefix}_ctx`
+                        )
+                      }
+                      className={`text-left sm:text-justify break-words cursor-pointer transition ${getHighlightClass(
+                        highlights[`${devHighlightPrefix}_ctx`]
+                      )}`}
                     >
                       {devotional.contexto}
                     </p>
+                    {activeDevHighlightTarget === `${devHighlightPrefix}_ctx` &&
+                      renderHighlighterBar(`${devHighlightPrefix}_ctx`, () =>
+                        setActiveDevHighlightTarget(null)
+                      )}
                   </div>
 
                   <div
                     style={readingStyles.body}
                     className="space-y-4 text-left sm:text-justify break-words"
                   >
-                    {devotional.reflexao.split('\n\n').map((paragrafo, idx) => (
-                      <p key={idx}>{paragrafo}</p>
-                    ))}
+                    {devotional.reflexao.split('\n\n').map((paragrafo, idx) => {
+                      const pKey = `${devHighlightPrefix}_p${idx}`;
+                      return (
+                        <div key={idx}>
+                          <p
+                            onClick={() =>
+                              setActiveDevHighlightTarget(
+                                activeDevHighlightTarget === pKey ? null : pKey
+                              )
+                            }
+                            className={`cursor-pointer transition ${getHighlightClass(
+                              highlights[pKey]
+                            )}`}
+                          >
+                            {paragrafo}
+                          </p>
+                          {activeDevHighlightTarget === pKey &&
+                            renderHighlighterBar(pKey, () =>
+                              setActiveDevHighlightTarget(null)
+                            )}
+                        </div>
+                      );
+                    })}
                   </div>
 
                   <div className="p-4 rounded-xl bg-[#F4ECE0]/70 dark:bg-[#26211D]/70 border border-[#E2D4BC] dark:border-[#332C26]">
@@ -1562,26 +1788,72 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
           </div>
         )}
 
-        {/* ABA BÍBLIA INDEPENDENTE */}
+        {/* ABA BÍBLIA INDEPENDENTE COM MARCA-TEXTO E COMPARAÇÃO EM ABAS */}
         {activeTab === 'biblia' && (
           <div className="space-y-5">
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
-                  Versão da Bíblia
-                </label>
-                <select
-                  value={bibleVersion}
-                  onChange={(e) => setBibleVersion(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+              <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
+                <div className="flex-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70 mb-1">
+                    Versão da Bíblia
+                  </label>
+                  <select
+                    value={bibleVersion}
+                    onChange={(e) => setBibleVersion(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                  >
+                    {BIBLE_READER_VERSIONS.map((v) => (
+                      <option key={v.code} value={v.code}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isComparing) {
+                      setIsComparing(false);
+                      setCompareActiveTab('primary');
+                      setShowComparePicker(false);
+                    } else {
+                      setShowComparePicker(!showComparePicker);
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border transition shrink-0 ${
+                    isComparing
+                      ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
+                      : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
+                  }`}
                 >
-                  {BIBLE_READER_VERSIONS.map((v) => (
-                    <option key={v.code} value={v.code}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
+                  {isComparing ? <X className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
+                  {isComparing ? 'Fechar Comparação' : 'Comparar'}
+                </button>
               </div>
+
+              {showComparePicker && !isComparing && (
+                <div className="p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] space-y-2">
+                  <p className="text-xs font-semibold">Escolha a segunda versão para comparar:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BIBLE_READER_VERSIONS.filter((v) => v.code !== bibleVersion).map((v) => (
+                      <button
+                        key={v.code}
+                        type="button"
+                        onClick={() => {
+                          setCompareVersion(v.code);
+                          setIsComparing(true);
+                          setCompareActiveTab('secondary');
+                          setShowComparePicker(false);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#6E4E2E] hover:bg-[#573D23] text-white text-xs font-semibold"
+                      >
+                        {v.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
@@ -1644,11 +1916,11 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                       const val = Number(e.target.value);
                       if (val) scrollToVerse(val);
                     }}
-                    disabled={bibleVerses.length === 0}
+                    disabled={displayedVerses.length === 0}
                     className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412] disabled:opacity-50"
                   >
-                    <option value="">Todos ({bibleVerses.length})</option>
-                    {bibleVerses.map((v) => (
+                    <option value="">Todos ({displayedVerses.length})</option>
+                    {displayedVerses.map((v) => (
                       <option key={v.verse} value={v.verse}>
                         Versículo {v.verse}
                       </option>
@@ -1662,10 +1934,38 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
               ref={bibleTopRef}
               className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read"
             >
+              {/* Abas de troca rápida entre as duas versões quando em modo Comparar */}
+              {isComparing && (
+                <div className="mb-5 flex gap-2 border-b border-[#E5D9C3] dark:border-[#2F2923] pb-3 font-sans-ui print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setCompareActiveTab('primary')}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                      compareActiveTab === 'primary'
+                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
+                    }`}
+                  >
+                    {bibleVersion}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareActiveTab('secondary')}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                      compareActiveTab === 'secondary'
+                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
+                    }`}
+                  >
+                    {compareVersion}
+                  </button>
+                </div>
+              )}
+
               <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                    Bíblia Sagrada • {bibleVersion}
+                    Bíblia Sagrada • {displayedVersion}
                   </span>
                   <h2
                     style={readingStyles.title}
@@ -1675,35 +1975,44 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   </h2>
                 </div>
 
-                <button
-                  onClick={() => {
-                    const textoCompleto = bibleVerses
-                      .map((v) => `${v.verse}. ${v.text}`)
-                      .join('\n');
-                    copyText(
-                      `${currentBook.name} ${bibleChapter} (${bibleVersion})\n\n${textoCompleto}`,
-                      'Capítulo copiado!'
-                    );
-                  }}
-                  disabled={bibleVerses.length === 0}
-                  className="px-3 py-1.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-lg text-xs font-sans-ui font-semibold flex items-center gap-1.5 disabled:opacity-40"
-                >
-                  <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copiar'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-sans-ui opacity-65 print:hidden">
+                    <Highlighter className="w-3.5 h-3.5" /> Toque no versículo para grifar
+                  </span>
+                  <button
+                    onClick={() => {
+                      const textoCompleto = displayedVerses
+                        .map((v) => `${v.verse}. ${v.text}`)
+                        .join('\n');
+                      copyText(
+                        `${currentBook.name} ${bibleChapter} (${displayedVersion})\n\n${textoCompleto}`,
+                        'Capítulo copiado!'
+                      );
+                    }}
+                    disabled={displayedVerses.length === 0}
+                    className="px-3 py-1.5 border border-[#C9B99F] dark:border-[#3A332C] rounded-lg text-xs font-sans-ui font-semibold flex items-center gap-1.5 disabled:opacity-40"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copiar'}
+                  </button>
+                </div>
               </div>
 
-              {bibleLoading ? (
+              {displayedLoading ? (
                 <div className="py-16 text-center space-y-3">
-                  <Sparkles className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
+                  <Hourglass className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
                   <p className="text-sm italic opacity-80">
-                    Carregando {currentBook.name} {bibleChapter} ({bibleVersion})...
+                    Carregando {currentBook.name} {bibleChapter} ({displayedVersion})...
                   </p>
                 </div>
-              ) : bibleError ? (
+              ) : displayedError ? (
                 <div className="py-10 text-center space-y-3 font-sans-ui">
-                  <p className="text-sm text-amber-700 dark:text-amber-400">{bibleError}</p>
+                  <p className="text-sm text-amber-700 dark:text-amber-400">{displayedError}</p>
                   <button
-                    onClick={() => loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)}
+                    onClick={() =>
+                      showingCompareTab
+                        ? loadCompareChapter(bibleBookIndex, bibleChapter, compareVersion)
+                        : loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)
+                    }
                     className="px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold"
                   >
                     Tentar Novamente
@@ -1711,23 +2020,32 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 </div>
               ) : (
                 <div style={readingStyles.body} className="space-y-3 text-left sm:text-justify">
-                  {bibleVerses.map((v) => (
-                    <p
-                      key={v.verse}
-                      id={`bible-verse-${v.verse}`}
-                      onClick={() => setSelectedVerse(v.verse === selectedVerse ? null : v.verse)}
-                      className={`rounded-lg px-2 py-1 -mx-2 transition cursor-pointer ${
-                        selectedVerse === v.verse
-                          ? 'bg-[#EFE2C6] dark:bg-[#32291F]'
-                          : 'hover:bg-[#F4ECE0]/60 dark:hover:bg-[#26211D]/60'
-                      }`}
-                    >
-                      <sup className="font-sans-ui font-bold text-[#8C6D46] dark:text-[#D4B483] mr-1.5 text-xs">
-                        {v.verse}
-                      </sup>
-                      {v.text}
-                    </p>
-                  ))}
+                  {displayedVerses.map((v) => {
+                    const vKey = `bible_${currentBook.id}_${bibleChapter}_${v.verse}`;
+                    const hlClass = getHighlightClass(highlights[vKey]);
+                    const isSelected = selectedVerse === v.verse;
+                    return (
+                      <div key={v.verse} id={`bible-verse-${v.verse}`}>
+                        <p
+                          onClick={() => setSelectedVerse(isSelected ? null : v.verse)}
+                          className={`rounded-lg px-2 py-1 -mx-2 transition cursor-pointer ${
+                            hlClass
+                              ? hlClass
+                              : isSelected
+                                ? 'bg-[#EFE2C6] dark:bg-[#32291F]'
+                                : 'hover:bg-[#F4ECE0]/60 dark:hover:bg-[#26211D]/60'
+                          }`}
+                        >
+                          <sup className="font-sans-ui font-bold text-[#8C6D46] dark:text-[#D4B483] mr-1.5 text-xs">
+                            {v.verse}
+                          </sup>
+                          {v.text}
+                        </p>
+                        {isSelected &&
+                          renderHighlighterBar(vKey, () => setSelectedVerse(null))}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -2239,7 +2557,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.4.8</span>
+          <span>Veritas v1.5.0</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
