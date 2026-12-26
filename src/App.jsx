@@ -229,6 +229,33 @@ const buildFallbackDevotional = (temaSolicitado) => ({
   oracao: `Senhor Deus, entrego em Tuas mãos tudo o que envolve ${temaSolicitado.toLowerCase()} na minha vida. Me dá paz, força e direção para viver este dia confiando em Ti. Em nome de Jesus, amém.`
 });
 
+const parseDevotionalJson = (rawText, temaSolicitado) => {
+  const cleanedText = String(rawText || '')
+    .replace(/```json/gi, '')
+    .replace(/```/g, '')
+    .trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleanedText);
+  } catch {
+    const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    parsed = JSON.parse(jsonMatch[0]);
+  }
+
+  const normalized = {
+    tema: parsed.tema || parsed.TEMA || temaSolicitado,
+    textoBiblico: parsed.textoBiblico || parsed.TEXTO_BIBLICO || '',
+    contexto: parsed.contexto || parsed.CONTEXTO || '',
+    reflexao: parsed.reflexao || parsed.devocional || parsed.DEVOCIONAL || '',
+    oracao: parsed.oracao || parsed.ORACAO || ''
+  };
+
+  if (normalized.textoBiblico && normalized.reflexao) return normalized;
+  return null;
+};
+
 const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
 
 Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: “O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram” (Mateus 25:40).`;
@@ -339,7 +366,7 @@ const extractVersesFromJson = (bibleJson, bookIdx, chapterNum) => {
 };
 
 // Fetch com timeout para nunca deixar o app travado em "pensando"
-const fetchWithTimeout = async (url, options = {}, timeoutMs = 30000) => {
+const fetchWithTimeout = async (url, options = {}, timeoutMs = 15000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -421,6 +448,7 @@ export default function App() {
   const [billingEnabled, setBillingEnabled] = useState(() => localStorage.getItem('veritas_billing') === 'true');
   const [annualPrice, setAnnualPrice] = useState(() => localStorage.getItem('veritas_price') || '29,90');
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('veritas_apikey') || '');
+  const [groqApiKey, setGroqApiKey] = useState(() => localStorage.getItem('veritas_groq_apikey') || '');
   const [systemPrompt, setSystemPrompt] = useState(() => localStorage.getItem('veritas_prompt') || DEFAULT_PROMPT);
   const [membersList, setMembersList] = useState(() => {
     const saved = localStorage.getItem('veritas_members');
@@ -528,6 +556,7 @@ export default function App() {
         if (snapshot.exists()) {
           const data = snapshot.data();
           if (data.apiKey !== undefined) setApiKey(data.apiKey);
+          if (data.groqApiKey !== undefined) setGroqApiKey(data.groqApiKey);
           if (data.systemPrompt !== undefined) setSystemPrompt(data.systemPrompt);
           if (data.billingEnabled !== undefined) setBillingEnabled(data.billingEnabled);
           if (data.annualPrice !== undefined) setAnnualPrice(data.annualPrice);
@@ -621,6 +650,7 @@ export default function App() {
     safeSetItem('veritas_billing', billingEnabled);
     safeSetItem('veritas_price', annualPrice);
     safeSetItem('veritas_apikey', apiKey);
+    safeSetItem('veritas_groq_apikey', groqApiKey);
     safeSetItem('veritas_prompt', systemPrompt);
     safeSetItem('veritas_pin', masterPin);
     safeSetItem('veritas_members', JSON.stringify(membersList));
@@ -628,7 +658,7 @@ export default function App() {
     safeSetItem('veritas_proj_subtitle', projectSubtitle);
     safeSetItem('veritas_proj_summary', projectSummary);
     safeSetItem('veritas_proj_full', projectFullText);
-  }, [bibleVersion, bibleBookIndex, bibleChapter, billingEnabled, annualPrice, apiKey, systemPrompt, masterPin, membersList, projectTitle, projectSubtitle, projectSummary, projectFullText]);
+  }, [bibleVersion, bibleBookIndex, bibleChapter, billingEnabled, annualPrice, apiKey, groqApiKey, systemPrompt, masterPin, membersList, projectTitle, projectSubtitle, projectSummary, projectFullText]);
 
   useEffect(() => {
     safeSetItem('toctoc_gallery', JSON.stringify(gallery));
@@ -811,7 +841,7 @@ export default function App() {
     }
   };
 
-  // Devocional sempre na versão fixa NTLH, com retry automático e contingência sem popup de erro
+  // Devocional sempre na versão fixa NTLH, com Gemini + reserva gratuita Groq
   const generateDevotional = async (temaSolicitado, duracao = 'Hoje', isCustom = false) => {
     const versaoDevocional = 'NTLH';
     const todayStr = getLocalDateKey();
@@ -883,8 +913,10 @@ export default function App() {
         }
       }
 
-      const cleanKey = (apiKey || '').trim();
-      if (!cleanKey) {
+      const cleanGeminiKey = (apiKey || '').trim();
+      const cleanGroqKey = (groqApiKey || '').trim();
+
+      if (!cleanGeminiKey && !cleanGroqKey) {
         await new Promise((r) => setTimeout(r, 400));
         if (currentRequestId !== requestIdRef.current) return;
 
@@ -924,19 +956,16 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
   "oracao": "..."
 }`;
 
-      const modelsToTry = [
-        'gemini-3.8-flash'
-      ];
-
       let normalized = null;
 
-      // Até 2 rodadas de tentativa automática para absorver picos momentâneos da API
-      for (let attempt = 0; attempt < 2 && !normalized; attempt++) {
+      // Tentativa 1: Gemini (timeout curto de 12s para passar rápido para a Groq se houver pico)
+      if (cleanGeminiKey) {
+        const modelsToTry = ['gemini-3.8-flash'];
         for (const modelName of modelsToTry) {
           if (currentRequestId !== requestIdRef.current) return;
           try {
             const res = await fetchWithTimeout(
-              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`,
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanGeminiKey}`,
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -946,45 +975,60 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   generationConfig: { responseMimeType: 'application/json' }
                 })
               },
-              30000
+              12000
             );
 
             const json = await res.json();
             if (res.ok && json?.candidates?.[0]?.content?.parts?.[0]?.text) {
-              const candidateText = json.candidates[0].content.parts[0].text;
-              const cleanedText = candidateText
-                .replace(/```json/gi, '')
-                .replace(/```/g, '')
-                .trim();
-
-              let parsed;
-              try {
-                parsed = JSON.parse(cleanedText);
-              } catch {
-                const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
-                if (!jsonMatch) throw new Error('Formato inválido');
-                parsed = JSON.parse(jsonMatch[0]);
-              }
-
-              const candidateNormalized = {
-                tema: parsed.tema || parsed.TEMA || temaSolicitado,
-                textoBiblico: parsed.textoBiblico || parsed.TEXTO_BIBLICO || '',
-                contexto: parsed.contexto || parsed.CONTEXTO || '',
-                reflexao: parsed.reflexao || parsed.devocional || parsed.DEVOCIONAL || '',
-                oracao: parsed.oracao || parsed.ORACAO || ''
-              };
-
-              if (candidateNormalized.textoBiblico && candidateNormalized.reflexao) {
-                normalized = candidateNormalized;
+              const parsed = parseDevotionalJson(
+                json.candidates[0].content.parts[0].text,
+                temaSolicitado
+              );
+              if (parsed) {
+                normalized = parsed;
                 break;
               }
             }
           } catch {
-            // Tenta o próximo modelo silenciosamente
+            // Segue direto para o provedor reserva (Groq)
           }
         }
-        if (!normalized && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 1500));
+      }
+
+      // Tentativa 2: Groq (reserva gratuita e muito rápida)
+      if (!normalized && cleanGroqKey && currentRequestId === requestIdRef.current) {
+        try {
+          const groqRes = await fetchWithTimeout(
+            'https://api.groq.com/openai/v1/chat/completions',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${cleanGroqKey}`
+              },
+              body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                temperature: 0.7,
+                response_format: { type: 'json_object' },
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  { role: 'user', content: fullUserPrompt }
+                ]
+              })
+            },
+            20000
+          );
+
+          const groqJson = await groqRes.json();
+          const groqText = groqJson?.choices?.[0]?.message?.content;
+          if (groqRes.ok && groqText) {
+            const parsedGroq = parseDevotionalJson(groqText, temaSolicitado);
+            if (parsedGroq) {
+              normalized = parsedGroq;
+            }
+          }
+        } catch (groqErr) {
+          console.warn('Groq também indisponível no momento:', groqErr);
         }
       }
 
@@ -1043,7 +1087,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
   // Carregamento automático diário às 00:00 (horário local) usando a lista ampla de TEMAS_DIARIOS
   useEffect(() => {
-    if (!cloudConnected && !apiKey) return;
+    if (!cloudConnected && !apiKey && !groqApiKey) return;
     const hoje = getLocalDateKey();
     if (autoLoadedDateRef.current !== hoje) {
       autoLoadedDateRef.current = hoje;
@@ -1067,7 +1111,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
     }, msAteMeiaNoite);
 
     return () => clearTimeout(timer);
-  }, [cloudConnected, apiKey]);
+  }, [cloudConnected, apiKey, groqApiKey]);
 
   const copyText = (text, label = 'Copiado!') => {
     navigator.clipboard.writeText(text);
@@ -2526,9 +2570,9 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
             </div>
 
             <div className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 space-y-3">
-              <h3 className="font-bold text-base">Chave Gemini API & Prompt Teológico Mestre</h3>
+              <h3 className="font-bold text-base">Chaves de IA (Gemini + Reserva Groq) & Prompt Teológico</h3>
               <div>
-                <label className="block text-xs font-semibold mb-1">Chave API Google AI Studio</label>
+                <label className="block text-xs font-semibold mb-1">Chave API Google AI Studio (Gemini)</label>
                 <input
                   type="password"
                   value={apiKey}
@@ -2537,6 +2581,20 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   placeholder="Cole sua chave AIzaSy..."
                   className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Chave API Groq (Reserva Gratuita e Rápida)</label>
+                <input
+                  type="password"
+                  value={groqApiKey}
+                  onChange={(e) => setGroqApiKey(e.target.value)}
+                  onBlur={(e) => syncSettingsToCloud({ groqApiKey: e.target.value.trim() })}
+                  placeholder="Cole sua chave gsk_..."
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-[#D4C3A8] dark:border-[#362F29] bg-[#FAF6EE] dark:bg-[#161412]"
+                />
+                <p className="text-[11px] opacity-70 mt-1">
+                  Se o Gemini demorar mais de 12s ou der erro 503, o Veritas usa a Groq automaticamente.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Prompt Mestre (Regras da IA)</label>
@@ -2555,7 +2613,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.5.0</span>
+          <span>Veritas v1.5.1</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
