@@ -1007,7 +1007,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 Authorization: `Bearer ${cleanGroqKey}`
               },
               body: JSON.stringify({
-                model: 'llama-3.3-70b-versatile',
+                model: 'openai/gpt-oss-120b',
                 temperature: 0.7,
                 response_format: { type: 'json_object' },
                 messages: [
@@ -2615,12 +2615,12 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
         <div className="inline-flex items-center gap-2">
           <span>Veritas v1.5.1</span>
           <span>•</span>
-          {cloudConnected ? (
-            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-              <Cloud className="w-3.5 h-3.5" />
-              Nuvem Ativa
-            </span>
-          ) : (
+            {cloudConnected ? (
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                <Cloud className="w-3.5 h-3.5" />
+                Nuvem Ativa
+              </span>
+            ) : (
             <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
               <CloudOff className="w-3.5 h-3.5" />
               Conectando...
