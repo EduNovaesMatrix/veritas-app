@@ -833,7 +833,7 @@ export default function App() {
     const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
     const styleObj = EXPOSITOR_STYLES.find((s) => s.id === styleId) || EXPOSITOR_STYLES[0];
     const docId = `${book.id}_${chapterNum}_${styleId}`;
-    const localKey = `veritas_exp_${docId}`;
+    const localKey = `veritas_exp_v2_${docId}`;
     const currentExpRequestId = ++expositorRequestIdRef.current;
 
     setExpositorError('');
