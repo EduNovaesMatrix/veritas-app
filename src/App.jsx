@@ -464,6 +464,7 @@ export default function App() {
   const [bibleError, setBibleError] = useState('');
   const bibleTopRef = useRef(null);
   const localBibleCacheRef = useRef({});
+  const expositorRequestIdRef = useRef(0);
 
   // Comparação entre duas versões da Bíblia
   const [isComparing, setIsComparing] = useState(false);
@@ -791,6 +792,8 @@ export default function App() {
     const ver = (versionOverride || bibleVersion).toUpperCase();
     setBibleError('');
     setSelectedVerse(null);
+    setBibleVerses([]);
+    setExpositorNotes({});
     setBibleLoading(true);
     try {
       const verses = await fetchBibleChapterVerses(bookIdx, chapterNum, ver);
@@ -831,8 +834,10 @@ export default function App() {
     const styleObj = EXPOSITOR_STYLES.find((s) => s.id === styleId) || EXPOSITOR_STYLES[0];
     const docId = `${book.id}_${chapterNum}_${styleId}`;
     const localKey = `veritas_exp_${docId}`;
+    const currentExpRequestId = ++expositorRequestIdRef.current;
 
     setExpositorError('');
+    setExpositorNotes({});
     setExpositorLoading(true);
 
     try {
@@ -842,6 +847,7 @@ export default function App() {
         try {
           const parsedLocal = JSON.parse(localCached);
           if (parsedLocal && Object.keys(parsedLocal).length > 0) {
+            if (currentExpRequestId !== expositorRequestIdRef.current) return;
             setExpositorNotes(parsedLocal);
             setExpositorLoading(false);
             return;
@@ -855,6 +861,7 @@ export default function App() {
       try {
         const expRef = doc(db, 'veritas_expositor', docId);
         const expSnap = await getDoc(expRef);
+        if (currentExpRequestId !== expositorRequestIdRef.current) return;
         if (expSnap.exists()) {
           const cloudNotes = expSnap.data()?.notes;
           if (cloudNotes && Object.keys(cloudNotes).length > 0) {
@@ -872,6 +879,7 @@ export default function App() {
       const cleanGeminiKey = (apiKey || '').trim();
 
       if (!cleanGroqKey && !cleanGeminiKey) {
+        if (currentExpRequestId !== expositorRequestIdRef.current) return;
         setExpositorError('Configure a chave da Groq ou do Gemini no Painel Mestre para gerar as exposições.');
         setExpositorLoading(false);
         return;
@@ -929,7 +937,7 @@ Responda EXATAMENTE neste formato JSON válido:
       }
 
       // Tentativa 2: Gemini (backup)
-      if (!generatedNotes && cleanGeminiKey) {
+      if (!generatedNotes && cleanGeminiKey && currentExpRequestId === expositorRequestIdRef.current) {
         try {
           const res = await fetchWithTimeout(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${cleanGeminiKey}`,
@@ -957,6 +965,8 @@ Responda EXATAMENTE neste formato JSON válido:
         }
       }
 
+      if (currentExpRequestId !== expositorRequestIdRef.current) return;
+
       if (!generatedNotes) {
         setExpositorError('Não foi possível gerar a exposição agora. Tente novamente em instantes.');
         setExpositorLoading(false);
@@ -980,10 +990,13 @@ Responda EXATAMENTE neste formato JSON válido:
         console.warn('Erro ao salvar expositor no Firebase:', saveErr);
       }
     } catch (err) {
+      if (currentExpRequestId !== expositorRequestIdRef.current) return;
       console.error('Erro ao carregar Expositor:', err);
       setExpositorError('Erro ao carregar os comentários expositivos.');
     } finally {
-      setExpositorLoading(false);
+      if (currentExpRequestId === expositorRequestIdRef.current) {
+        setExpositorLoading(false);
+      }
     }
   };
 
@@ -1000,10 +1013,16 @@ Responda EXATAMENTE neste formato JSON válido:
   }, [activeTab, isComparing, bibleBookIndex, bibleChapter, compareVersion]);
 
   useEffect(() => {
-    if (activeTab === 'biblia' && isExpositorOpen && expositorActiveTab === 'expositor' && bibleVerses.length > 0) {
+    if (
+      activeTab === 'biblia' &&
+      isExpositorOpen &&
+      expositorActiveTab === 'expositor' &&
+      !bibleLoading &&
+      bibleVerses.length > 0
+    ) {
       loadExpositorNotes(bibleBookIndex, bibleChapter, expositorStyleId, bibleVerses);
     }
-  }, [activeTab, isExpositorOpen, expositorActiveTab, expositorStyleId, bibleBookIndex, bibleChapter, bibleVerses]);
+  }, [activeTab, isExpositorOpen, expositorActiveTab, expositorStyleId, bibleBookIndex, bibleChapter, bibleVerses, bibleLoading]);
 
   const scrollToVerse = (verseNum) => {
     setSelectedVerse(verseNum);
@@ -2968,7 +2987,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.6.0</span>
+          <span>Veritas v1.6.1</span>
           <span>•</span>
           {cloudConnected ? (
             <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
