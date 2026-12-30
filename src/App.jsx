@@ -29,6 +29,35 @@ const BIBLE_READER_VERSIONS = [
   { code: 'NVT', label: 'NVT — Nova Versão Transformadora' }
 ];
 
+const EXPOSITOR_STYLES = [
+  {
+    id: 'devocional',
+    label: 'Devocional (Prático)',
+    subtitle: 'Estilo Matthew Henry — sentido claro e aplicação diária',
+    systemPrompt: `Você é um expositor bíblico protestante clássico, no estilo pastoral e devocional de Matthew Henry.
+
+REGRAS DOUTRINÁRIAS INEGOCIÁVEIS:
+1. Fidelidade estrita aos 66 livros do cânon protestante.
+2. Bases históricas da fé evangélica protestante: Sola Scriptura, Trindade, divindade e ressurreição de Jesus Cristo, salvação pela graça mediante a fé em Cristo.
+3. Proibido teologia da prosperidade, sincretismo, espiritismo, doutrinas extrabíblicas ou especulações fora do texto.
+4. Linguagem simples, acolhedora, reverente e prática, focada em caráter cristão, família, vida diária e oração.
+5. Responda EXATAMENTE em JSON válido com um array "notas", contendo "versiculo" (número) e "comentario" (texto claro e conciso de 1 a 3 frases).`
+  },
+  {
+    id: 'historico',
+    label: 'Histórico-Teológico (Estudo)',
+    subtitle: 'Estilo Expositivo Clássico — contexto, conexões e doutrina',
+    systemPrompt: `Você é um expositor bíblico protestante evangélico histórico, no estilo dos grandes comentários expositivos clássicos (foco exegético e reformado amplo).
+
+REGRAS DOUTRINÁRIAS INEGOCIÁVEIS:
+1. Fidelidade estrita aos 66 livros do cânon protestante.
+2. Bases históricas da fé evangélica protestante: Sola Scriptura, Trindade, divindade e obra redentora de Jesus Cristo, salvação pela graça mediante a fé.
+3. Proibido teologia da prosperidade, sincretismo, doutrinas extrabíblicas ou interpretações alegóricas forçadas.
+4. Foque no contexto histórico-cultural, sentido das palavras no contexto imediato, conexões entre Antigo e Novo Testamento e teologia centrada em Cristo, mantendo linguagem clara e acessível.
+5. Responda EXATAMENTE em JSON válido com um array "notas", contendo "versiculo" (número) e "comentario" (texto claro e objetivo de 1 a 3 frases).`
+  }
+];
+
 const HIGHLIGHT_COLORS = [
   {
     id: 'yellow',
@@ -256,6 +285,35 @@ const parseDevotionalJson = (rawText, temaSolicitado) => {
   return null;
 };
 
+const parseExpositorJson = (rawText) => {
+  const cleanedText = String(rawText || '')
+    .replace(/```json/gi, '')
+    .replace(/```/g, '')
+    .trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleanedText);
+  } catch {
+    const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    parsed = JSON.parse(jsonMatch[0]);
+  }
+
+  const arr = parsed?.notas || parsed?.comentarios || parsed?.notes;
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+
+  const map = {};
+  for (const item of arr) {
+    const vNum = Number(item?.versiculo || item?.verse);
+    const comment = String(item?.comentario || item?.comment || '').trim();
+    if (Number.isFinite(vNum) && vNum > 0 && comment) {
+      map[String(vNum)] = comment;
+    }
+  }
+  return Object.keys(map).length > 0 ? map : null;
+};
+
 const DEFAULT_PROJETO_RESUMO = `O TOC TOC da Alegria nasceu do desejo de compartilhar o amor de Jesus com crianças, enfermos e famílias através da alegria, da contação de histórias e do evangelismo criativo.
 
 Atuando em hospitais, creches, escolas, orfanatos, lares de idosos e ações evangelísticas, utilizamos o sorriso e histórias bíblicas acessíveis para levar esperança, consolo e princípios cristãos a quem mais precisa. Cada visita é uma oportunidade de manifestar o Deus que vive em nós e cumprir o chamado de Cristo: “O que vocês fizeram a algum dos meus menores irmãos, a mim o fizeram” (Mateus 25:40).`;
@@ -415,6 +473,15 @@ export default function App() {
   const [compareVerses, setCompareVerses] = useState([]);
   const [compareLoading, setCompareLoading] = useState(false);
   const [compareError, setCompareError] = useState('');
+
+  // Modo Expositor (2 expositores protestantes + cache no Firebase)
+  const [isExpositorOpen, setIsExpositorOpen] = useState(false);
+  const [showExpositorPicker, setShowExpositorPicker] = useState(false);
+  const [expositorStyleId, setExpositorStyleId] = useState('devocional'); // 'devocional' | 'historico'
+  const [expositorActiveTab, setExpositorActiveTab] = useState('bible'); // 'bible' | 'expositor'
+  const [expositorNotes, setExpositorNotes] = useState({});
+  const [expositorLoading, setExpositorLoading] = useState(false);
+  const [expositorError, setExpositorError] = useState('');
 
   // Marca-texto (3 cores: yellow, blue, green) salvo no aparelho
   const [highlights, setHighlights] = useState(() => {
@@ -757,6 +824,169 @@ export default function App() {
     }
   };
 
+  // Carrega ou gera comentários do Modo Expositor (cache local -> Firebase -> Groq -> Gemini)
+  const loadExpositorNotes = async (bookIdx, chapterNum, styleId, versesToExplain) => {
+    if (!versesToExplain || versesToExplain.length === 0) return;
+    const book = BIBLE_BOOKS[bookIdx] || BIBLE_BOOKS[0];
+    const styleObj = EXPOSITOR_STYLES.find((s) => s.id === styleId) || EXPOSITOR_STYLES[0];
+    const docId = `${book.id}_${chapterNum}_${styleId}`;
+    const localKey = `veritas_exp_${docId}`;
+
+    setExpositorError('');
+    setExpositorLoading(true);
+
+    try {
+      // 1) Cache local (instantâneo)
+      const localCached = localStorage.getItem(localKey);
+      if (localCached) {
+        try {
+          const parsedLocal = JSON.parse(localCached);
+          if (parsedLocal && Object.keys(parsedLocal).length > 0) {
+            setExpositorNotes(parsedLocal);
+            setExpositorLoading(false);
+            return;
+          }
+        } catch {
+          localStorage.removeItem(localKey);
+        }
+      }
+
+      // 2) Cache na nuvem (Firebase Firestore)
+      try {
+        const expRef = doc(db, 'veritas_expositor', docId);
+        const expSnap = await getDoc(expRef);
+        if (expSnap.exists()) {
+          const cloudNotes = expSnap.data()?.notes;
+          if (cloudNotes && Object.keys(cloudNotes).length > 0) {
+            setExpositorNotes(cloudNotes);
+            safeSetItem(localKey, JSON.stringify(cloudNotes));
+            setExpositorLoading(false);
+            return;
+          }
+        }
+      } catch (cloudErr) {
+        console.warn('Sem cache de expositor no Firebase ainda:', cloudErr);
+      }
+
+      const cleanGroqKey = (groqApiKey || '').trim();
+      const cleanGeminiKey = (apiKey || '').trim();
+
+      if (!cleanGroqKey && !cleanGeminiKey) {
+        setExpositorError('Configure a chave da Groq ou do Gemini no Painel Mestre para gerar as exposições.');
+        setExpositorLoading(false);
+        return;
+      }
+
+      const versesText = versesToExplain
+        .map((v) => `${v.verse}. ${v.text}`)
+        .join('\n');
+
+      const userPrompt = `Faça uma exposição bíblica evangélica protestante versículo por versículo de ${book.name} ${chapterNum} (usando o texto abaixo como base fiel).
+
+TEXTO BÍBLICO (${bibleVersion}):
+${versesText}
+
+Responda EXATAMENTE neste formato JSON válido:
+{
+  "notas": [
+    { "versiculo": 1, "comentario": "..." }
+  ]
+}`;
+
+      let generatedNotes = null;
+
+      // Tentativa 1: Groq (mais rápida e estável) com temperatura baixa (0.25)
+      if (cleanGroqKey) {
+        try {
+          const groqRes = await fetchWithTimeout(
+            'https://api.groq.com/openai/v1/chat/completions',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${cleanGroqKey}`
+              },
+              body: JSON.stringify({
+                model: 'openai/gpt-oss-120b',
+                temperature: 0.25,
+                response_format: { type: 'json_object' },
+                messages: [
+                  { role: 'system', content: styleObj.systemPrompt },
+                  { role: 'user', content: userPrompt }
+                ]
+              })
+            },
+            25000
+          );
+          const groqJson = await groqRes.json();
+          const groqText = groqJson?.choices?.[0]?.message?.content;
+          if (groqRes.ok && groqText) {
+            generatedNotes = parseExpositorJson(groqText);
+          }
+        } catch (err) {
+          console.warn('Groq indisponível para Expositor:', err);
+        }
+      }
+
+      // Tentativa 2: Gemini (backup)
+      if (!generatedNotes && cleanGeminiKey) {
+        try {
+          const res = await fetchWithTimeout(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${cleanGeminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: styleObj.systemPrompt }] },
+                contents: [{ parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                  responseMimeType: 'application/json',
+                  temperature: 0.25
+                }
+              })
+            },
+            20000
+          );
+          const json = await res.json();
+          const candidateText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (res.ok && candidateText) {
+            generatedNotes = parseExpositorJson(candidateText);
+          }
+        } catch (err) {
+          console.warn('Gemini indisponível para Expositor:', err);
+        }
+      }
+
+      if (!generatedNotes) {
+        setExpositorError('Não foi possível gerar a exposição agora. Tente novamente em instantes.');
+        setExpositorLoading(false);
+        return;
+      }
+
+      setExpositorNotes(generatedNotes);
+      safeSetItem(localKey, JSON.stringify(generatedNotes));
+
+      // Salva no Firebase para que todos os usuários leiam instantaneamente
+      try {
+        await setDoc(doc(db, 'veritas_expositor', docId), {
+          book: book.name,
+          bookId: book.id,
+          chapter: chapterNum,
+          styleId,
+          notes: generatedNotes,
+          createdAt: new Date().toISOString()
+        });
+      } catch (saveErr) {
+        console.warn('Erro ao salvar expositor no Firebase:', saveErr);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar Expositor:', err);
+      setExpositorError('Erro ao carregar os comentários expositivos.');
+    } finally {
+      setExpositorLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'biblia') {
       loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion);
@@ -768,6 +998,12 @@ export default function App() {
       loadCompareChapter(bibleBookIndex, bibleChapter, compareVersion);
     }
   }, [activeTab, isComparing, bibleBookIndex, bibleChapter, compareVersion]);
+
+  useEffect(() => {
+    if (activeTab === 'biblia' && isExpositorOpen && expositorActiveTab === 'expositor' && bibleVerses.length > 0) {
+      loadExpositorNotes(bibleBookIndex, bibleChapter, expositorStyleId, bibleVerses);
+    }
+  }, [activeTab, isExpositorOpen, expositorActiveTab, expositorStyleId, bibleBookIndex, bibleChapter, bibleVerses]);
 
   const scrollToVerse = (verseNum) => {
     setSelectedVerse(verseNum);
@@ -1397,12 +1633,23 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
   const isLastChapter =
     bibleBookIndex === BIBLE_BOOKS.length - 1 && bibleChapter === currentBook.chapters;
 
-  // Dados exibidos na aba ativa da Bíblia (principal ou versão de comparação)
-  const showingCompareTab = isComparing && compareActiveTab === 'secondary';
+  // Dados exibidos na aba ativa da Bíblia (principal, versão de comparação ou expositor)
+  const showingExpositorTab = isExpositorOpen && expositorActiveTab === 'expositor';
+  const showingCompareTab = isComparing && !showingExpositorTab && compareActiveTab === 'secondary';
   const displayedVersion = showingCompareTab ? compareVersion : bibleVersion;
   const displayedVerses = showingCompareTab ? compareVerses : bibleVerses;
-  const displayedLoading = showingCompareTab ? compareLoading : bibleLoading;
-  const displayedError = showingCompareTab ? compareError : bibleError;
+  const displayedLoading = showingExpositorTab
+    ? bibleLoading || expositorLoading
+    : showingCompareTab
+      ? compareLoading
+      : bibleLoading;
+  const displayedError = showingExpositorTab
+    ? bibleError || expositorError
+    : showingCompareTab
+      ? compareError
+      : bibleError;
+  const currentExpositorObj =
+    EXPOSITOR_STYLES.find((s) => s.id === expositorStyleId) || EXPOSITOR_STYLES[0];
 
   const devHighlightPrefix = `dev_${normalizeSlug(devotional.tema)}`;
 
@@ -1830,7 +2077,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
           </div>
         )}
 
-        {/* ABA BÍBLIA INDEPENDENTE COM MARCA-TEXTO E COMPARAÇÃO EM ABAS */}
+        {/* ABA BÍBLIA INDEPENDENTE COM MARCA-TEXTO, COMPARAÇÃO E MODO EXPOSITOR */}
         {activeTab === 'biblia' && (
           <div className="space-y-5">
             <section className="bg-[#EFE6D5]/70 dark:bg-[#1F1B18] border border-[#D8CCB8] dark:border-[#2E2924] rounded-2xl p-3.5 sm:p-5 print:hidden space-y-3">
@@ -1852,26 +2099,51 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   </select>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isComparing) {
-                      setIsComparing(false);
-                      setCompareActiveTab('primary');
-                      setShowComparePicker(false);
-                    } else {
-                      setShowComparePicker(!showComparePicker);
-                    }
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border transition shrink-0 ${
-                    isComparing
-                      ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
-                      : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
-                  }`}
-                >
-                  {isComparing ? <X className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
-                  {isComparing ? 'Fechar Comparação' : 'Comparar'}
-                </button>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isComparing) {
+                        setIsComparing(false);
+                        setCompareActiveTab('primary');
+                        setShowComparePicker(false);
+                      } else {
+                        setShowComparePicker(!showComparePicker);
+                        setShowExpositorPicker(false);
+                      }
+                    }}
+                    className={`flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border transition shrink-0 ${
+                      isComparing
+                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
+                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
+                    }`}
+                  >
+                    {isComparing ? <X className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
+                    {isComparing ? 'Fechar' : 'Comparar'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isExpositorOpen) {
+                        setIsExpositorOpen(false);
+                        setExpositorActiveTab('bible');
+                        setShowExpositorPicker(false);
+                      } else {
+                        setShowExpositorPicker(!showExpositorPicker);
+                        setShowComparePicker(false);
+                      }
+                    }}
+                    className={`flex-1 sm:flex-none px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border transition shrink-0 ${
+                      isExpositorOpen
+                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E]'
+                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29] hover:border-[#7A5832]'
+                    }`}
+                  >
+                    {isExpositorOpen ? <X className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
+                    {isExpositorOpen ? 'Fechar' : 'Expositor'}
+                  </button>
+                </div>
               </div>
 
               {showComparePicker && !isComparing && (
@@ -1886,11 +2158,36 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                           setCompareVersion(v.code);
                           setIsComparing(true);
                           setCompareActiveTab('secondary');
+                          setExpositorActiveTab('bible');
                           setShowComparePicker(false);
                         }}
                         className="px-3 py-1.5 rounded-lg bg-[#6E4E2E] hover:bg-[#573D23] text-white text-xs font-semibold"
                       >
                         {v.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showExpositorPicker && !isExpositorOpen && (
+                <div className="p-3 rounded-xl bg-[#FAF6EE] dark:bg-[#26211D] border border-[#C8B496] space-y-2">
+                  <p className="text-xs font-semibold">Escolha o estilo de Expositor Protestante:</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {EXPOSITOR_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        type="button"
+                        onClick={() => {
+                          setExpositorStyleId(style.id);
+                          setIsExpositorOpen(true);
+                          setExpositorActiveTab('expositor');
+                          setShowExpositorPicker(false);
+                        }}
+                        className="p-2.5 rounded-lg bg-[#6E4E2E] hover:bg-[#573D23] text-white text-left transition"
+                      >
+                        <span className="block text-xs font-bold">{style.label}</span>
+                        <span className="block text-[11px] opacity-85 mt-0.5">{style.subtitle}</span>
                       </button>
                     ))}
                   </div>
@@ -1976,38 +2273,81 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
               ref={bibleTopRef}
               className="bg-[#FCF9F2] dark:bg-[#1E1A17] border border-[#D8C8AE] dark:border-[#332C26] rounded-2xl p-5 sm:p-10 shadow-md font-serif-read"
             >
-              {/* Abas de troca rápida entre as duas versões quando em modo Comparar */}
-              {isComparing && (
-                <div className="mb-5 flex gap-2 border-b border-[#E5D9C3] dark:border-[#2F2923] pb-3 font-sans-ui print:hidden">
+              {/* Abas de troca rápida: Principal / Comparar / Expositor */}
+              {(isComparing || isExpositorOpen) && (
+                <div className="mb-5 flex flex-wrap gap-2 border-b border-[#E5D9C3] dark:border-[#2F2923] pb-3 font-sans-ui print:hidden">
                   <button
                     type="button"
-                    onClick={() => setCompareActiveTab('primary')}
+                    onClick={() => {
+                      setCompareActiveTab('primary');
+                      setExpositorActiveTab('bible');
+                    }}
                     className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
-                      compareActiveTab === 'primary'
+                      !showingCompareTab && !showingExpositorTab
                         ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
                         : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
                     }`}
                   >
                     {bibleVersion}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setCompareActiveTab('secondary')}
-                    className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
-                      compareActiveTab === 'secondary'
-                        ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
-                        : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
-                    }`}
-                  >
-                    {compareVersion}
-                  </button>
+                  {isComparing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompareActiveTab('secondary');
+                        setExpositorActiveTab('bible');
+                      }}
+                      className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                        showingCompareTab
+                          ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                          : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
+                      }`}
+                    >
+                      {compareVersion}
+                    </button>
+                  )}
+                  {isExpositorOpen && (
+                    <button
+                      type="button"
+                      onClick={() => setExpositorActiveTab('expositor')}
+                      className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                        showingExpositorTab
+                          ? 'bg-[#6E4E2E] text-white border-[#6E4E2E] shadow-sm'
+                          : 'bg-[#FAF6EE] dark:bg-[#26211D] text-[#5C4326] dark:text-[#D4B483] border-[#D4C3A8] dark:border-[#362F29]'
+                      }`}
+                    >
+                      Expositor ({expositorStyleId === 'devocional' ? 'Prático' : 'Teológico'})
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Seletor rápido para alternar entre os 2 expositores dentro da aba Expositor */}
+              {showingExpositorTab && (
+                <div className="mb-4 flex gap-2 font-sans-ui print:hidden">
+                  {EXPOSITOR_STYLES.map((style) => (
+                    <button
+                      key={style.id}
+                      type="button"
+                      onClick={() => setExpositorStyleId(style.id)}
+                      className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition ${
+                        expositorStyleId === style.id
+                          ? 'bg-[#EFE2C6] dark:bg-[#32291F] text-[#5C4326] dark:text-[#E6D3B3] border-[#8C6D46]'
+                          : 'bg-transparent border-[#D4C3A8] dark:border-[#362F29] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      {style.label}
+                    </button>
+                  ))}
                 </div>
               )}
 
               <div className="border-b border-[#E5D9C3] dark:border-[#2F2923] pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] sm:text-xs font-sans-ui uppercase tracking-widest text-[#8C6D46] dark:text-[#C5A472] block">
-                    Bíblia Sagrada • {displayedVersion}
+                    {showingExpositorTab
+                      ? `Modo Expositor • ${currentExpositorObj.label}`
+                      : `Bíblia Sagrada • ${displayedVersion}`}
                   </span>
                   <h2
                     style={readingStyles.title}
@@ -2018,16 +2358,21 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-sans-ui opacity-65 print:hidden">
-                    <Highlighter className="w-3.5 h-3.5" /> Toque no versículo para grifar
-                  </span>
+                  {!showingExpositorTab && (
+                    <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-sans-ui opacity-65 print:hidden">
+                      <Highlighter className="w-3.5 h-3.5" /> Toque no versículo para grifar
+                    </span>
+                  )}
                   <button
                     onClick={() => {
                       const textoCompleto = displayedVerses
-                        .map((v) => `${v.verse}. ${v.text}`)
-                        .join('\n');
+                        .map((v) => {
+                          const expNote = showingExpositorTab ? expositorNotes[String(v.verse)] : '';
+                          return `${v.verse}. ${v.text}${expNote ? `\n   [Exposição]: ${expNote}` : ''}`;
+                        })
+                        .join('\n\n');
                       copyText(
-                        `${currentBook.name} ${bibleChapter} (${displayedVersion})\n\n${textoCompleto}`,
+                        `${currentBook.name} ${bibleChapter} (${showingExpositorTab ? currentExpositorObj.label : displayedVersion})\n\n${textoCompleto}`,
                         'Capítulo copiado!'
                       );
                     }}
@@ -2043,7 +2388,9 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                 <div className="py-16 text-center space-y-3">
                   <Hourglass className="w-8 h-8 mx-auto animate-spin text-[#7A5832]" />
                   <p className="text-sm italic opacity-80">
-                    Carregando {currentBook.name} {bibleChapter} ({displayedVersion})...
+                    {showingExpositorTab
+                      ? `Preparando comentários de ${currentExpositorObj.label} para ${currentBook.name} ${bibleChapter}...`
+                      : `Carregando ${currentBook.name} ${bibleChapter} (${displayedVersion})...`}
                   </p>
                 </div>
               ) : displayedError ? (
@@ -2051,9 +2398,11 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                   <p className="text-sm text-amber-700 dark:text-amber-400">{displayedError}</p>
                   <button
                     onClick={() =>
-                      showingCompareTab
-                        ? loadCompareChapter(bibleBookIndex, bibleChapter, compareVersion)
-                        : loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)
+                      showingExpositorTab
+                        ? loadExpositorNotes(bibleBookIndex, bibleChapter, expositorStyleId, bibleVerses)
+                        : showingCompareTab
+                          ? loadCompareChapter(bibleBookIndex, bibleChapter, compareVersion)
+                          : loadBibleChapter(bibleBookIndex, bibleChapter, bibleVersion)
                     }
                     className="px-4 py-2 bg-[#6E4E2E] text-white rounded-xl text-xs font-semibold"
                   >
@@ -2066,6 +2415,7 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                     const vKey = `bible_${currentBook.id}_${bibleChapter}_${v.verse}`;
                     const hlClass = getHighlightClass(highlights[vKey]);
                     const isSelected = selectedVerse === v.verse;
+                    const expNote = showingExpositorTab ? expositorNotes[String(v.verse)] : null;
                     return (
                       <div key={v.verse} id={`bible-verse-${v.verse}`}>
                         <p
@@ -2083,6 +2433,11 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
                           </sup>
                           {v.text}
                         </p>
+                        {expNote && (
+                          <div className="mt-1 mb-3 pl-3 py-1.5 border-l-2 border-[#8C6D46]/70 bg-[#F4ECE0]/60 dark:bg-[#26211D]/60 rounded-r-lg text-[13.5px] sm:text-[14.5px] italic text-[#5C4326] dark:text-[#D4B483] leading-relaxed">
+                            {expNote}
+                          </div>
+                        )}
                         {isSelected &&
                           renderHighlighterBar(vKey, () => setSelectedVerse(null))}
                       </div>
@@ -2613,14 +2968,14 @@ Responda EXATAMENTE neste formato JSON válido, preenchendo TODOS os 5 campos se
 
       <footer className="py-4 text-center text-xs opacity-75 border-t border-[#D8CCB8] dark:border-[#2E2924] print:hidden">
         <div className="inline-flex items-center gap-2">
-          <span>Veritas v1.5.1</span>
+          <span>Veritas v1.6.0</span>
           <span>•</span>
-            {cloudConnected ? (
-              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                <Cloud className="w-3.5 h-3.5" />
-                Nuvem Ativa
-              </span>
-            ) : (
+          {cloudConnected ? (
+            <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+              <Cloud className="w-3.5 h-3.5" />
+              Nuvem Ativa
+            </span>
+          ) : (
             <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
               <CloudOff className="w-3.5 h-3.5" />
               Conectando...
